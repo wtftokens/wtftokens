@@ -10,3 +10,4 @@
 - Interactive terminal
 - Local startup follow-up
 - Thread reconstruction and failure detection
+- Tree navigation and verification

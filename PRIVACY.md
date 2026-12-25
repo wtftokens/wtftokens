@@ -2,7 +2,7 @@
 
 wtftokens reads local Codex session JSONL files. They can contain private
 prompts, code and tool output. The reader examines bytes in memory to find
-quota events. No session content is written to disk by the application.
+quota, thread and command-completion events. No session content is written to disk by the application.
 Its account history and file positions disappear when the process exits.
 
 Terminal and JSON output can reveal usage patterns and reset times. Treat
@@ -16,3 +16,9 @@ filesystem limitations and reporting guidance.
 With watch --notify, the operating system receives a fixed usage warning.
 It may appear on the lock screen or in notification history. No percentages,
 session identifiers, paths, commands or prompts are supplied to the helper.
+
+
+Session analysis compares thread, turn and command identifiers and command
+arguments plus working directory using process-randomized in-memory hashes.
+The hashes never appear in output. The CLI exposes temporary numbers,
+relationships, timing, states and counts. These can reveal work patterns.

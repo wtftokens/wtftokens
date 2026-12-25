@@ -46,7 +46,17 @@ def check(root, interrupt):
                 if not interrupt:
                     print(re.sub(rb"\x1b\[[0-9;?]*[a-zA-Z]", b"\n", frame).decode().replace("\n\n", "\n").strip())
                 os.write(master, b"\t")
-                until(master, b"Tab quota")
+                frame = until(master, b"t tree")
+                assert b"3 threads" in frame and b"1 nested" in frame
+                os.write(master, b"t")
+                tree = until(master, b"t recent")
+                assert b"Session tree" in tree and b"depth 2" in tree
+                if not interrupt:
+                    assert b"retry loop?" in tree
+                    write_event("leaf", now, "event_msg", {
+                        "type": "task_complete", "turn_id": "secret-turn"})
+                    recovered = until(master, b"completed")
+                    assert b"retry loop?" not in recovered
                 resize(slave, 40, 12)
                 os.kill(process.pid, signal.SIGWINCH)
                 os.write(master, b"\t")
@@ -66,6 +76,12 @@ def check(root, interrupt):
         os.close(slave)
 
 
+def write_event(name, at, kind, payload):
+    with (Path(root) / (name + ".jsonl")).open("a") as f:
+        print(json.dumps({"timestamp": datetime.fromtimestamp(at, timezone.utc).isoformat(),
+                          "type": kind, "payload": payload}), file=f)
+
+
 with tempfile.TemporaryDirectory() as root:
     now = int(time.time())
     with (Path(root) / "secret.jsonl").open("w") as f:
@@ -76,5 +92,15 @@ with tempfile.TemporaryDirectory() as root:
             print(json.dumps({"timestamp": datetime.fromtimestamp(at, timezone.utc).isoformat(),
                               "type": "event_msg", "payload": {"type": "token_count",
                               "rate_limits": limits}}), file=f)
+    for name, parent in [("root", None), ("child", "root"), ("leaf", "child")]:
+        write_event(name, now - 20, "session_meta", {
+            "id": name, "parent_thread_id": parent,
+            "timestamp": datetime.fromtimestamp(now - 20, timezone.utc).isoformat()})
+    write_event("leaf", now - 10, "event_msg", {"type": "task_started", "turn_id": "secret-turn"})
+    for i in range(3):
+        write_event("leaf", now - 5 + i, "event_msg", {
+            "type": "item_completed", "thread_id": "leaf", "turn_id": "secret-turn",
+            "item": {"type": "CommandExecution", "id": str(i), "status": "failed",
+                     "exit_code": 1, "command": ["secret-command"]}})
     check(root, False)
     check(root, True)

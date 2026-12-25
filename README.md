@@ -14,6 +14,7 @@ cargo run -- status
 cargo run -- watch
 cargo run -- watch --warn-at 80 --critical-at 90 --rapid-points 3
 cargo run -- status --json
+cargo run --release -- sessions --json
 ```
 
 By default the CLI reads the sessions folder under CODEX_HOME or ~/.codex.
@@ -22,13 +23,34 @@ In an interactive terminal, wtftokens and wtftokens watch open the dashboard.
 Bars show the share remaining. Change shows the observed percentage point
 increase over the displayed interval. Reset times use UTC. Tab switches
 between quota and activity, arrows or j/k scroll activity, q or Ctrl-C exits.
-Session numbers are temporary aliases for files written in the last two
-minutes. File writes cannot prove a session is running or attribute usage.
+Press t in activity to group sessions into a tree. Page Up, Page Down and
+Home navigate longer histories. Session numbers last for this process only.
 
 Use status for a single reading, watch --plain for a text stream or --json
 for automation. Redirected output stays plain. NO_COLOR disables dashboard
 colors. Narrow terminals show a compact summary.
 Only run against session files you are authorized to read.
+
+## Session history
+
+Use `wtftokens sessions` for a snapshot or `wtftokens sessions --json` for
+structured data. The activity view lists recent threads first with current
+retry warnings pinned above them. In tree view, each child shows its parent
+number and depth. Depth two or greater indicates nested work. Missing
+ancestors, disputed links and cycles have unknown depth.
+
+An active thread has an open turn with recent lifecycle or item telemetry
+within two minutes. An idle open turn becomes stale. These are observations,
+not proof of a running process. Quota is shared across the account.
+
+A suspected retry loop requires three consecutive distinct failed executions
+of the same argument list in the same working directory and turn within
+120 seconds. A success, different command, ambiguous ordering or unknown
+outcome breaks the sequence. Inspect the underlying error before retrying.
+A completed or stale turn clears the live warning. The history retains the
+episode count. Intentional retries can qualify. Skipped events can hide or
+distort a sequence. Plain watch, watch JSON and desktop alerts remain
+quota-only. Use the interactive dashboard for live session warnings.
 
 ## How warnings work
 

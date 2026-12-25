@@ -18,6 +18,7 @@ pub struct Screen {
     stop: Arc<AtomicBool>,
     color: bool,
     activity: bool,
+    tree: bool,
     offset: usize,
     previous: Vec<Line>,
     size: (usize, u16),
@@ -46,6 +47,7 @@ impl Screen {
             stop,
             color: std::env::var_os("NO_COLOR").is_none(),
             activity: false,
+            tree: false,
             offset: 0,
             previous: Vec::new(),
             size: (0, 0),
@@ -72,7 +74,7 @@ impl Screen {
             let lines = layout(
                 report,
                 sessions,
-                self.activity.then_some(self.offset),
+                self.activity.then_some((self.offset, self.tree)),
                 failed,
                 width,
                 height.into(),
@@ -114,6 +116,19 @@ impl Screen {
                         return Ok(true);
                     }
                     KeyCode::Tab | KeyCode::Left | KeyCode::Right => self.activity = !self.activity,
+                    KeyCode::Char('t') if self.activity => {
+                        self.tree = !self.tree;
+                        self.offset = 0;
+                    }
+                    KeyCode::Home => self.offset = 0,
+                    KeyCode::PageUp => {
+                        self.offset = self
+                            .offset
+                            .saturating_sub(usize::from(height.saturating_sub(6) / 2).max(1))
+                    }
+                    KeyCode::PageDown => {
+                        self.offset += usize::from(height.saturating_sub(6) / 2).max(1)
+                    }
                     KeyCode::Up | KeyCode::Char('k') => self.offset = self.offset.saturating_sub(1),
                     KeyCode::Down | KeyCode::Char('j') => self.offset += 1,
                     _ => {}
@@ -141,14 +156,16 @@ fn age(seconds: u64) -> String {
 fn layout(
     report: &Report,
     sessions: &[Session],
-    offset: Option<usize>,
+    activity: Option<(usize, bool)>,
     failed: bool,
     width: usize,
     height: usize,
 ) -> Vec<Line> {
     let mut lines = vec![];
     let compact = width < 64 || height < 18;
-    let title = if offset.is_some() {
+    let title = if matches!(activity, Some((_, true))) {
+        "Session tree"
+    } else if activity.is_some() {
         "Session history"
     } else {
         "Account quota"
@@ -162,7 +179,7 @@ fn layout(
     if !compact {
         lines.push((NORMAL, String::new()));
     }
-    if let Some(offset) = offset {
+    if let Some((offset, tree)) = activity {
         let children = sessions.iter().filter(|s| s.parent.is_some()).count();
         let nested = sessions
             .iter()
@@ -178,19 +195,34 @@ fn layout(
         if sessions.is_empty() {
             lines.push((NORMAL, "  No session metadata".into()));
         }
-        for s in sessions.iter().skip(offset).take(height) {
-            lines.push((tone(s), format!("  {}", summary(s))));
+        let ordered = if tree {
+            tree_order(sessions)
+        } else {
+            sessions.iter().collect()
+        };
+        for s in ordered.into_iter().skip(offset).take(height) {
+            let indent = if tree {
+                "  ".repeat(s.depth.unwrap_or(0).min(5))
+            } else {
+                String::new()
+            };
+            lines.push((tone(s), format!("  {indent}{}", summary(s))));
             let when = s
                 .age_seconds
                 .map(|secs| format!("{} ago", age(secs as u64)))
                 .unwrap_or_else(|| "age unknown".into());
-            lines.push((
-                NORMAL,
+            let stats = if compact {
                 format!(
-                    "    {when}   {} turns   {} commands   {} failed   {} loops",
+                    "    {} failed   {} loops   {when}",
+                    s.failures, s.failure_loops
+                )
+            } else {
+                format!(
+                    "    {indent}{when}   {} turns   {} commands   {} failed   {} loops",
                     s.turns, s.commands, s.failures, s.failure_loops
-                ),
-            ));
+                )
+            };
+            lines.push((NORMAL, stats));
         }
     } else {
         for (minutes, label) in [(10080, "Weekly"), (300, "5 hours")] {
@@ -286,6 +318,12 @@ fn layout(
     if failed {
         footer.push((Color::DarkYellow, "  Desktop notification failed".into()));
     }
+    if report.unidentified > 0 {
+        footer.push((
+            Color::DarkYellow,
+            format!("  {} files without session metadata", report.unidentified),
+        ));
+    }
     if report.skipped_records > 0 || report.read_errors > 0 {
         footer.push((
             Color::DarkYellow,
@@ -295,10 +333,10 @@ fn layout(
             ),
         ));
     }
-    let keys = if offset.is_some() {
-        "q quit   Tab quota   ↑↓ scroll"
-    } else {
-        "q quit   Tab activity"
+    let keys = match activity {
+        Some((_, true)) => "q quit   Tab quota   t recent   ↑↓ scroll",
+        Some((_, false)) => "q quit   Tab quota   t tree   ↑↓ scroll",
+        None => "q quit   Tab activity",
     };
     if !compact && lines.len() + footer.len() + 1 < height {
         lines.push((NORMAL, String::new()));
@@ -307,6 +345,28 @@ fn layout(
     lines.truncate(height.saturating_sub(footer.len()).max(3));
     lines.extend(footer);
     lines
+}
+
+// Start with roots and unresolved threads. Only resolved edges are followed,
+// so cycles stay visible without re-enqueuing their members.
+fn tree_order(sessions: &[Session]) -> Vec<&Session> {
+    let mut children = std::collections::HashMap::<usize, Vec<&Session>>::new();
+    let mut stack = Vec::new();
+    for s in sessions.iter().rev() {
+        if let (Some(parent), Some(_)) = (s.parent, s.depth) {
+            children.entry(parent).or_default().push(s);
+        } else {
+            stack.push(s);
+        }
+    }
+    let mut ordered = Vec::with_capacity(sessions.len());
+    while let Some(s) = stack.pop() {
+        ordered.push(s);
+        if let Some(list) = children.remove(&s.label) {
+            stack.extend(list);
+        }
+    }
+    ordered
 }
 
 fn tone(s: &Session) -> Color {
@@ -330,10 +390,12 @@ pub fn summary(s: &Session) -> String {
         s.state
     };
     let partial = if s.partial { " · partial" } else { "" };
-    format!(
-        "#{:<4} {state:<11} {link} · {} children{partial}",
-        s.label, s.children
-    )
+    let children = match s.children {
+        0 => String::new(),
+        1 => " · 1 child".into(),
+        count => format!(" · {count} children"),
+    };
+    format!("#{:<4} {state:<11} {link}{children}{partial}", s.label)
 }
 #[cfg(test)]
 mod tests {
@@ -356,6 +418,7 @@ mod tests {
             let report = Report {
                 windows: meter.status(now),
                 read_errors: 0,
+                unidentified: 0,
                 skipped_records: 0,
             };
             layout(&report, &[], None, false, 39, 8)

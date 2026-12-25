@@ -34,6 +34,7 @@ struct Identity {
 enum Phase {
     Started,
     Completed,
+    Failed,
     Aborted,
 }
 
@@ -67,6 +68,7 @@ struct Payload {
     source: Value,
     turn_id: Value,
     thread_id: Value,
+    error: Option<serde::de::IgnoredAny>,
     #[serde(deserialize_with = "crate::payload_object")]
     item: Item,
 }
@@ -83,6 +85,10 @@ struct Item {
 }
 
 impl Trace {
+    pub(crate) fn identified(&self) -> bool {
+        self.identity.is_some()
+    }
+
     pub(crate) fn record(&mut self, line: &[u8], now: i64) -> Result<(), serde_json::Error> {
         if !line.trim_ascii_start().starts_with(b"{") {
             return Ok(());
@@ -97,12 +103,12 @@ impl Trace {
             let parent = (!p.parent_thread_id.is_null())
                 .then_some(&p.parent_thread_id)
                 .or_else(|| p.source.pointer("/subagent/thread_spawn/parent_thread_id"));
+            let created = millis(&p.timestamp).or_else(|| millis(&event.timestamp));
+            self.partial |= created.is_none();
             let identity = Identity {
                 id,
                 parent: parent.and_then(key),
-                created: millis(&p.timestamp)
-                    .or_else(|| millis(&event.timestamp))
-                    .unwrap_or(0),
+                created: created.unwrap_or(0),
             };
             if let Some(existing) = self.identity {
                 // A fork can replay another session's metadata.
@@ -134,6 +140,7 @@ impl Trace {
         };
         let phase = match p.r#type.as_str() {
             Some("task_started") => Some(Phase::Started),
+            Some("task_complete") if p.error.is_some() => Some(Phase::Failed),
             Some("task_complete") => Some(Phase::Completed),
             Some("turn_aborted") => Some(Phase::Aborted),
             Some("item_completed") if owner == Some(identity.id) => None,
@@ -251,19 +258,31 @@ impl Index {
         }
         self.labels.retain(|id, _| grouped.contains_key(id));
         let mut parents = HashMap::new();
+        let mut ambiguous = HashSet::new();
         let mut children = HashMap::<Key, usize>::new();
         for (&id, traces) in &grouped {
             self.labels.entry(id).or_insert_with(|| {
                 self.next += 1;
                 self.next
             });
-            if let Some(parent) = traces[0].identity.and_then(|meta| meta.parent) {
+            let parent = traces[0].identity.and_then(|meta| meta.parent);
+            if traces
+                .iter()
+                .any(|t| t.identity.and_then(|m| m.parent) != parent)
+            {
+                ambiguous.insert(id);
+                continue;
+            }
+            if let Some(parent) = parent {
                 parents.insert(id, parent);
                 *children.entry(parent).or_default() += 1;
             }
         }
         let mut rows = Vec::new();
-        let mut depths = HashMap::new();
+        let mut depths: HashMap<_, _> = ambiguous
+            .into_iter()
+            .map(|id| (id, (None, "conflicting parents")))
+            .collect();
         for (id, traces) in grouped {
             let mut combined = Trace::default();
             let trace = if traces.len() == 1 {
@@ -289,6 +308,7 @@ impl Index {
                 }
                 Some((_, (_, Phase::Started))) => "stale",
                 Some((_, (_, Phase::Completed))) => "completed",
+                Some((_, (_, Phase::Failed))) => "failed",
                 Some((_, (_, Phase::Aborted))) => "aborted",
                 None => "unknown",
             };

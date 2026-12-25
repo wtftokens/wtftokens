@@ -34,8 +34,8 @@ a buffer of at most 1 MiB and assembles split lines separately.
 Crossterm handles alternate-screen drawing, key events, terminal size and
 raw mode. The renderer compares rows to avoid repainting unchanged data.
 Unix signal-hook flags allow SIGINT, SIGHUP and SIGTERM to unwind the screen
-guard. The interactive view uses process-local numeric aliases and filesystem
-modification times. These are deliberately separate from quota accounting.
+guard. The interactive view uses process-local numeric aliases and event times.
+Session reconstruction is separate from quota accounting.
 Desktop notification helpers receive only literal messages. One child at a
 time runs independently of terminal input and polling.
 
@@ -43,3 +43,30 @@ The decoder deserializes only event and payload fields required for quota.
 An object-only visitor prevents Serde's positional struct decoding from
 treating an array as a payload. The limits subtree remains a JSON value so
 a malformed slot does not invalidate its valid sibling.
+
+## Session reconstruction
+
+Only sessions and the interactive dashboard enable tracking. Each file cursor
+owns a trace. Resetting or dropping a cursor removes its contribution. The
+first session_meta payload.id identifies a thread. Related threads can share
+session_id. The direct parent_thread_id or nested thread_spawn field links
+a child. Ignore events before thread creation and foreign-thread events.
+Lifecycle records require a turn ID. Completed items additionally require
+a matching thread_id. Earlier history with rewritten timestamps and absent
+ownership cannot always be separated. Records before metadata are ignored.
+
+Per-thread maps retain the newest lifecycle state for each turn and deduplicate
+commands by item ID. File copies merge by thread. Limit each map to 8,192
+entries per trace and merged thread. Conflicts or overflow mark the summary
+partial and suppress live retry warnings. Global skipped records are reported
+separately. Unrecognized command schemas do not imply success. A failed
+execution needs failed status plus nonzero exit code. Only completed status
+with zero exit code counts as success.
+
+An iterative parent walk memoizes depths and detects cycles. The dashboard
+can traverse resolved children in depth-first order. The retries module
+orders attempts by event timestamp and counts overlapping qualifying triples
+as one episode. Its inputs contain only process-local keys, times and outcomes.
+The independent reference in tests/session_replay.py compares aggregate
+per-thread tuples for the observed Codex schema. Run it with a release binary
+path and a trusted sessions directory. Concurrent writes can change totals.

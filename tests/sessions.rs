@@ -168,3 +168,68 @@ fn isolated_failures_are_not_loops() {
     assert_eq!(s.failure_loops, 0);
     assert_eq!(s.state, "aborted");
 }
+
+#[test]
+fn disputed_parent_and_incomplete_files_are_explicit() {
+    let mut tree = Tree::new("conflicts");
+    tree.append("a.jsonl", &[meta("a", None)]);
+    tree.append("b.jsonl", &[meta("b", None)]);
+    tree.append("c.jsonl", &[meta("c", Some("a"))]);
+    tree.append("d.jsonl", &[meta("c", Some("b"))]);
+    tree.append("e.jsonl", &[turn(1, "task_started")]);
+    let rows = tree.scan(2);
+    assert_eq!(tree.1.unidentified_files(), 1);
+    assert_eq!(rows.len(), 3);
+    let disputed = rows.iter().find(|s| s.partial).unwrap();
+    assert_eq!(disputed.lineage, "conflicting parents");
+    assert_eq!((disputed.parent, disputed.depth), (None, None));
+    assert!(rows.iter().all(|s| s.children == 0));
+}
+
+#[test]
+fn unknown_outcome_and_equal_times_break_retry_runs() {
+    let mut tree = Tree::new("uncertain");
+    let mut missing = attempt(3, "unknown", "a", true);
+    missing["payload"]["item"]["exit_code"] = Value::Null;
+    let mut end = turn(8, "task_complete");
+    end["payload"]["error"] = json!({"message":"secret"});
+    tree.append(
+        "a.jsonl",
+        &[
+            meta("a", None),
+            turn(0, "task_started"),
+            attempt(1, "1", "a", true),
+            attempt(2, "2", "a", true),
+            missing,
+            attempt(4, "4", "a", true),
+            attempt(4, "5", "a", true),
+            attempt(6, "6", "a", true),
+            attempt(7, "7", "a", true),
+            end,
+        ],
+    );
+    let s = tree.scan(9).remove(0);
+    assert_eq!(s.state, "failed");
+    assert_eq!((s.failures, s.unknown_outcomes, s.failure_loops), (6, 1, 0));
+}
+
+#[test]
+fn replayed_history_older_than_child_is_not_counted() {
+    let mut tree = Tree::new("inheritance");
+    let mut child = meta("c", Some("p"));
+    child["payload"]["timestamp"] = json!(time(10));
+    tree.append(
+        "child.jsonl",
+        &[
+            child,
+            turn(1, "task_started"),
+            attempt(2, "1", "c", true),
+            turn(3, "task_complete"),
+            turn(11, "task_started"),
+            attempt(12, "2", "p", true),
+        ],
+    );
+    let row = tree.scan(13).remove(0);
+    assert_eq!((row.state, row.turns, row.commands), ("active", 1, 0));
+    assert_eq!(tree.scan(132)[0].state, "stale");
+}

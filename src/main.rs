@@ -55,6 +55,8 @@ struct Report {
     windows: Vec<Status>,
     skipped_records: usize,
     read_errors: usize,
+    #[serde(skip)]
+    unidentified: usize,
 }
 
 fn sessions_dir() -> Option<PathBuf> {
@@ -165,39 +167,17 @@ fn main() -> io::Result<()> {
             .scan_with_clock(&root, &mut meter, &unix_time)
             .map_err(|_| io::Error::other("cannot read sessions directory; check --sessions"))?;
         if matches!(args.command, Some(Command::Sessions)) {
-            let sessions = reader.sessions(unix_time());
-            let mut out = io::stdout().lock();
-            if args.json {
-                serde_json::to_writer(
-                    &mut out,
-                    &serde_json::json!({"sessions":sessions,"skipped_records":reader.skipped,"read_errors":reader.inaccessible}),
-                )?;
-                return writeln!(out);
-            }
-            writeln!(
-                out,
-                "{} threads   {} skipped records   {} read errors",
-                sessions.len(),
-                reader.skipped,
-                reader.inaccessible
-            )?;
-            for s in sessions {
-                writeln!(
-                    out,
-                    "{}   {} turns   {} commands   {} failed   {} loops",
-                    dashboard::summary(&s),
-                    s.turns,
-                    s.commands,
-                    s.failures,
-                    s.failure_loops
-                )?;
-            }
-            return Ok(());
+            return list_sessions(&mut reader, args.json);
         }
         let report = Report {
             windows: meter.status(unix_time()),
             skipped_records: reader.skipped,
             read_errors: reader.inaccessible,
+            unidentified: if interactive {
+                reader.unidentified_files()
+            } else {
+                0
+            },
         };
         if let Some(alerts) = alerts.as_mut()
             && alerts.update(&report.windows).is_err()
@@ -245,4 +225,46 @@ fn main() -> io::Result<()> {
         }
         std::thread::sleep(interval);
     }
+}
+
+fn list_sessions(reader: &mut Reader, json: bool) -> io::Result<()> {
+    #[derive(Serialize)]
+    struct History {
+        sessions: Vec<wtftokens::sessions::Session>,
+        skipped_records: usize,
+        read_errors: usize,
+        unidentified_files: usize,
+    }
+    let history = History {
+        sessions: reader.sessions(unix_time()),
+        skipped_records: reader.skipped,
+        read_errors: reader.inaccessible,
+        unidentified_files: reader.unidentified_files(),
+    };
+    let mut out = io::stdout().lock();
+    if json {
+        serde_json::to_writer(&mut out, &history)?;
+        return writeln!(out);
+    }
+    writeln!(
+        out,
+        "{} threads   {} unidentified files   {} skipped records   {} read errors",
+        history.sessions.len(),
+        history.unidentified_files,
+        history.skipped_records,
+        history.read_errors
+    )?;
+    for s in history.sessions {
+        writeln!(
+            out,
+            "{}   {} turns   {} commands   {} failed   {} unknown outcomes   {} loops",
+            dashboard::summary(&s),
+            s.turns,
+            s.commands,
+            s.failures,
+            s.unknown_outcomes,
+            s.failure_loops
+        )?;
+    }
+    Ok(())
 }

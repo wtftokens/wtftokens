@@ -50,6 +50,13 @@ impl Reader {
         }
     }
 
+    pub fn unidentified_files(&self) -> usize {
+        self.cursors
+            .values()
+            .filter(|c| !c.trace.identified())
+            .count()
+    }
+
     pub fn sessions(&mut self, now: i64) -> Vec<Session> {
         self.index
             .reconstruct(self.cursors.values().map(|cursor| &cursor.trace), now)
