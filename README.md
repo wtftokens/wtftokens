@@ -2,7 +2,7 @@
 
 See how much of your Codex allowance is left and how fast it changed.
 
-Early development. No published packages. The Rust CLI is awaiting a full build and integration run.
+Early development. No published packages. The CLI has been built and tested on Apple Silicon.
 
 ## Local development
 

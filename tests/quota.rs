@@ -5,15 +5,25 @@ use wtftokens::{Meter, Reading, decode, reader::Reader};
 const SAMPLE: &str = include_str!("fixtures/example.jsonl");
 
 fn weekly(at: i64, used: f64) -> Reading {
-    Reading { at, used, minutes: 10080, reset: 5000 }
+    Reading {
+        at,
+        used,
+        minutes: 10080,
+        reset: 5000,
+    }
 }
 
 #[test]
 fn slot_changes_and_duplicate_events() {
     let mut meter = Meter::default();
     let expected = [
-        None, Some("rapid usage"), Some("rapid usage"), Some("low allowance"),
-        Some("critical"), Some("limit reached"), None,
+        None,
+        Some("rapid usage"),
+        Some("rapid usage"),
+        Some("low allowance"),
+        Some("critical"),
+        Some("limit reached"),
+        None,
     ];
     for (line, warning) in SAMPLE.lines().zip(expected) {
         let records = decode(line.as_bytes()).unwrap();
@@ -41,7 +51,11 @@ fn old_out_of_order_and_expired_samples() {
 
 #[test]
 fn no_prompt_or_other_limit_as_account_usage() {
-    assert!(decode(br#"{"type":"response_item","payload":{"type":"token_count"}}"#).unwrap().is_empty());
+    assert!(
+        decode(br#"{"type":"response_item","payload":{"type":"token_count"}}"#)
+            .unwrap()
+            .is_empty()
+    );
     let other = SAMPLE.lines().next().unwrap().replace("codex", "other");
     assert!(decode(other.as_bytes()).unwrap().is_empty());
     assert!(decode(b"{").is_err());

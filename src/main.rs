@@ -58,7 +58,11 @@ fn display(report: &Report, json: bool) -> io::Result<()> {
     }
     for row in &report.windows {
         let r = row.reading;
-        let label = if r.minutes == 300 { "5 hours" } else { "Weekly" };
+        let label = if r.minutes == 300 {
+            "5 hours"
+        } else {
+            "Weekly"
+        };
         if row.expired {
             writeln!(out, "{label:8}  Reset passed. Waiting for a fresh reading.")?;
             continue;
@@ -78,7 +82,11 @@ fn display(report: &Report, json: bool) -> io::Result<()> {
             row.age_seconds
         )?;
         if row.warning == Some("rapid usage") {
-            writeln!(out, "          +{:.1} points in {}s", row.rise_points, row.span_seconds)?;
+            writeln!(
+                out,
+                "          +{:.1} points in {}s",
+                row.rise_points, row.span_seconds
+            )?;
         }
     }
     if report.skipped_records + report.read_errors > 0 {
@@ -93,15 +101,20 @@ fn display(report: &Report, json: bool) -> io::Result<()> {
 
 fn main() -> io::Result<()> {
     let args = Args::parse();
-    let root = args.sessions.or_else(sessions_dir)
+    let root = args
+        .sessions
+        .or_else(sessions_dir)
         .ok_or_else(|| io::Error::other("set --sessions to a local session directory"))?;
     let mut meter = Meter::default();
     let mut reader = Reader::default();
     let mut previous = None;
     loop {
-        let now = SystemTime::now().duration_since(UNIX_EPOCH)
-            .map_err(io::Error::other)?.as_secs() as i64;
-        reader.scan(&root, &mut meter, now)
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(io::Error::other)?
+            .as_secs() as i64;
+        reader
+            .scan(&root, &mut meter, now)
             .map_err(|_| io::Error::other("cannot read sessions directory; check --sessions"))?;
         let report = Report {
             windows: meter.status(now),
@@ -109,9 +122,11 @@ fn main() -> io::Result<()> {
             read_errors: reader.inaccessible,
         };
         let key = (
-            report.windows.iter().map(|w| (
-                w.reading, w.expired, w.age_seconds > 120, w.warning,
-            )).collect::<Vec<_>>(),
+            report
+                .windows
+                .iter()
+                .map(|w| (w.reading, w.expired, w.age_seconds > 120, w.warning))
+                .collect::<Vec<_>>(),
             report.skipped_records,
             report.read_errors,
         );

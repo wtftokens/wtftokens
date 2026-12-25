@@ -37,51 +37,57 @@ impl Meter {
             *entry = reading;
         }
         if let Some((&latest, _)) = history.last_key_value() {
-            while history.first_key_value().is_some_and(|(&t, _)| t < latest - 600) {
+            while history
+                .first_key_value()
+                .is_some_and(|(&t, _)| t < latest - 600)
+            {
                 history.pop_first();
             }
         }
     }
 
     pub fn status(&self, now: i64) -> Vec<Status> {
-        self.samples.values().filter_map(|history| {
-            let reading = *history.last_key_value()?.1;
-            let mut first = reading;
-            for candidate in history.values().rev() {
-                // Reset estimates can jitter by seconds even within one window.
-                if candidate.reset.abs_diff(reading.reset) > 60
-                    || candidate.reset <= reading.at
-                    || candidate.used > first.used
-                {
-                    break;
+        self.samples
+            .values()
+            .filter_map(|history| {
+                let reading = *history.last_key_value()?.1;
+                let mut first = reading;
+                for candidate in history.values().rev() {
+                    // Reset estimates can jitter by seconds even within one window.
+                    if candidate.reset.abs_diff(reading.reset) > 60
+                        || candidate.reset <= reading.at
+                        || candidate.used > first.used
+                    {
+                        break;
+                    }
+                    first = *candidate;
                 }
-                first = *candidate;
-            }
-            let rise_points = reading.used - first.used;
-            let age_seconds = now - reading.at;
-            let expired = now >= reading.reset;
-            let warning = if expired || age_seconds > 120 {
-                None
-            } else if reading.used >= 100.0 {
-                Some("limit reached")
-            } else if reading.used >= 95.0 {
-                Some("critical")
-            } else if reading.used >= 90.0 {
-                Some("low allowance")
-            } else if reading.minutes == 10080 && rise_points >= 5.0 {
-                Some("rapid usage")
-            } else {
-                None
-            };
-            Some(Status {
-                reading,
-                age_seconds,
-                expired,
-                rise_points,
-                span_seconds: reading.at - first.at,
-                warning,
+                let rise_points = reading.used - first.used;
+                let age_seconds = now - reading.at;
+                let expired = now >= reading.reset;
+                let warning = if expired || age_seconds > 120 {
+                    None
+                } else if reading.used >= 100.0 {
+                    Some("limit reached")
+                } else if reading.used >= 95.0 {
+                    Some("critical")
+                } else if reading.used >= 90.0 {
+                    Some("low allowance")
+                } else if reading.minutes == 10080 && rise_points >= 5.0 {
+                    Some("rapid usage")
+                } else {
+                    None
+                };
+                Some(Status {
+                    reading,
+                    age_seconds,
+                    expired,
+                    rise_points,
+                    span_seconds: reading.at - first.at,
+                    warning,
+                })
             })
-        }).collect()
+            .collect()
     }
 }
 
@@ -90,7 +96,12 @@ mod tests {
     use super::*;
 
     fn sample(at: i64, used: f64) -> Reading {
-        Reading { minutes: 10080, at, used, reset: 3000 }
+        Reading {
+            minutes: 10080,
+            at,
+            used,
+            reset: 3000,
+        }
     }
 
     #[test]
@@ -116,7 +127,13 @@ mod tests {
         let mut meter = Meter::default();
         meter.ingest(sample(1, 50.0), 1);
         meter.ingest(sample(2, 20.0), 2);
-        meter.ingest(Reading { reset: 5000, ..sample(3, 40.0) }, 3);
+        meter.ingest(
+            Reading {
+                reset: 5000,
+                ..sample(3, 40.0)
+            },
+            3,
+        );
         assert_eq!(meter.status(3)[0].rise_points, 0.0);
     }
 

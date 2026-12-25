@@ -27,7 +27,10 @@ fn identity(m: &Metadata) -> (u64, u64) {
 
 #[cfg(not(unix))]
 fn identity(m: &Metadata) -> (u64, u64) {
-    let created = m.created().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
+    let created = m
+        .created()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
     created.map_or((0, 0), |d| (d.as_secs(), u64::from(d.subsec_nanos())))
 }
 
@@ -65,7 +68,11 @@ impl Reader {
 
     fn tail(&mut self, path: &Path, meta: Metadata, meter: &mut Meter, now: i64) -> io::Result<()> {
         let id = identity(&meta);
-        let fresh = || Cursor { identity: id, offset: 0, discarding: false };
+        let fresh = || Cursor {
+            identity: id,
+            offset: 0,
+            discarding: false,
+        };
         let cursor = self.cursors.entry(path.to_owned()).or_insert_with(fresh);
         if cursor.identity != id || cursor.offset > meta.len() {
             *cursor = fresh();
