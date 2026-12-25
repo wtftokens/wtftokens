@@ -1,0 +1,163 @@
+//! Each detailed response contributes to exactly one UTC day and one thread.
+//! Cumulative snapshots have no reliable daily attribution.
+use super::{Index, Trace};
+use crate::usage::Sample;
+use serde::Serialize;
+use std::collections::{BTreeMap, HashMap};
+use time::{Date, OffsetDateTime};
+
+#[derive(Default, Serialize, Clone, Copy)]
+pub struct Tokens {
+    pub responses: u64,
+    pub input: u64,
+    pub cached_input: u64,
+    pub output: u64,
+    pub total: u64,
+}
+
+impl Tokens {
+    fn add(&mut self, s: Sample) {
+        self.responses += 1;
+        self.input += u64::from(s.input);
+        self.cached_input += u64::from(s.cached);
+        self.output += u64::from(s.output);
+        self.total = self.input + self.output;
+    }
+}
+
+#[derive(Serialize)]
+pub struct Thread {
+    pub label: usize,
+    pub parent: Option<usize>,
+    pub lineage: &'static str,
+    pub depth: Option<usize>,
+    pub started_utc: Option<String>,
+    pub tokens: Option<Tokens>,
+    pub snapshot_total: Option<u64>,
+    pub partial: bool,
+}
+
+#[derive(Serialize)]
+pub struct History {
+    pub day_utc: Option<String>,
+    pub days: BTreeMap<String, Tokens>,
+    pub sessions: Vec<Thread>,
+    pub total: Option<Tokens>,
+    pub subagent_total: Option<Tokens>,
+    pub conflicts: usize,
+    pub skipped_records: usize,
+    pub read_errors: usize,
+    pub unidentified_files: usize,
+}
+
+fn timestamp(ms: i64) -> Option<OffsetDateTime> {
+    OffsetDateTime::from_unix_timestamp(ms.div_euclid(1000)).ok()
+}
+
+pub(crate) fn build<'a>(
+    rows: Vec<super::Session>,
+    index: &Index,
+    traces: impl Iterator<Item = &'a Trace>,
+    day: Option<Date>,
+    skipped_records: usize,
+    read_errors: usize,
+    unidentified_files: usize,
+) -> History {
+    let mut history = History {
+        day_utc: day.map(|d| d.to_string()),
+        days: BTreeMap::new(),
+        sessions: Vec::new(),
+        total: None,
+        subagent_total: None,
+        conflicts: 0,
+        skipped_records,
+        read_errors,
+        unidentified_files,
+    };
+    let mut by_label: HashMap<_, _> = rows
+        .into_iter()
+        .map(|s| {
+            (
+                s.label,
+                Thread {
+                    label: s.label,
+                    parent: s.parent,
+                    lineage: s.lineage,
+                    depth: s.depth,
+                    started_utc: None,
+                    tokens: None,
+                    snapshot_total: None,
+                    partial: s.partial,
+                },
+            )
+        })
+        .collect();
+    let mut unique = HashMap::new();
+    let mut snapshots = HashMap::new();
+    let mut detailed = std::collections::HashSet::new();
+    for trace in traces {
+        let Some(meta) = trace.identity else { continue };
+        let label = index.labels[&meta.id];
+        let Some(row) = by_label.get_mut(&label) else {
+            continue;
+        };
+        row.started_utc = timestamp(meta.created).and_then(|t| {
+            t.format(time::macros::format_description!(
+                "[year]-[month]-[day] [hour]:[minute]"
+            ))
+            .ok()
+        });
+        row.partial |= trace.responses.incomplete();
+        if let Some(snapshot) = trace.snapshot {
+            let last = snapshots.entry(label).or_insert(snapshot);
+            *last = (*last).max(snapshot);
+        }
+        for (id, sample, conflict) in trace.responses.samples() {
+            detailed.insert(label);
+            let entry = unique.entry(id).or_insert((label, sample, false));
+            if conflict || entry.0 != label || entry.1 != sample {
+                entry.2 = true;
+                row.partial = true;
+            }
+        }
+    }
+    for (label, s, conflict) in unique.into_values() {
+        let Some(row) = by_label.get_mut(&label) else {
+            continue;
+        };
+        if conflict {
+            history.conflicts += 1;
+            row.partial = true;
+            continue;
+        }
+        let Some(date) = timestamp(s.at).map(|t| t.date()) else {
+            continue;
+        };
+        if day.is_some_and(|wanted| wanted != date) {
+            continue;
+        }
+        row.tokens.get_or_insert_default().add(s);
+        history.days.entry(date.to_string()).or_default().add(s);
+        history.total.get_or_insert_default().add(s);
+        if row.depth.is_some_and(|d| d > 0) {
+            history.subagent_total.get_or_insert_default().add(s);
+        }
+    }
+    for mut row in by_label.into_values() {
+        if day.is_some() && row.tokens.is_none() {
+            continue;
+        }
+        if !detailed.contains(&row.label) {
+            row.snapshot_total = snapshots.get(&row.label).map(|(_, total)| *total);
+        }
+        history.sessions.push(row);
+    }
+    history.sessions.sort_by_key(|r| {
+        (
+            std::cmp::Reverse(r.tokens.map(|t| t.total)),
+            std::cmp::Reverse(r.snapshot_total),
+            r.label,
+        )
+    });
+    history
+}

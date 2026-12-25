@@ -1,7 +1,7 @@
 //! Per-response diagnostics. Input cache hits are a subset of input tokens.
 //! These counts do not estimate subscription percentages or monetary cost.
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 const WINDOW_MS: i64 = 300_000;
 const FRESH_MS: i64 = 60_000;
@@ -38,6 +38,7 @@ impl Sample {
 #[derive(Default)]
 pub(crate) struct Responses {
     entries: HashMap<u64, Sample>,
+    conflicts: HashSet<u64>,
     // Don't join observations across missing or conflicting detailed data.
     barrier: Option<i64>,
     overflow: bool,
@@ -61,6 +62,7 @@ impl Responses {
     pub fn insert(&mut self, id: u64, sample: Sample) {
         if let Some(prev) = self.entries.get(&id) {
             if *prev != sample {
+                self.conflicts.insert(id);
                 self.gap(prev.at.max(sample.at));
             }
         } else if self.entries.len() < MAX_RESPONSES {
@@ -68,6 +70,16 @@ impl Responses {
         } else {
             self.overflow = true;
         }
+    }
+
+    pub fn samples(&self) -> impl Iterator<Item = (u64, Sample, bool)> + '_ {
+        self.entries
+            .iter()
+            .map(|(&id, &s)| (id, s, self.conflicts.contains(&id)))
+    }
+
+    pub fn incomplete(&self) -> bool {
+        self.overflow || self.barrier.is_some()
     }
 
     pub fn merge(&mut self, other: &Self) {

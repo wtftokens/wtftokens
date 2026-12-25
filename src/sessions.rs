@@ -1,4 +1,5 @@
 //! Reconstruct Codex threads without retaining commands or exposing identifiers.
+pub mod report;
 use crate::retries::{Attempt, loops};
 use crate::usage::{Evidence, Responses, Sample};
 use serde::{Deserialize, Serialize};
@@ -46,6 +47,7 @@ pub(crate) struct Trace {
     turns: HashMap<Key, (i64, Phase)>,
     commands: HashMap<Key, Attempt>,
     responses: Responses,
+    snapshot: Option<(i64, u64)>,
     partial: bool,
 }
 
@@ -73,9 +75,16 @@ struct Payload {
     response_id: Value,
     model: Value,
     usage: Value,
+    info: Option<SnapshotInfo>,
     error: Option<serde::de::IgnoredAny>,
     #[serde(deserialize_with = "crate::payload_object")]
     item: Item,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct SnapshotInfo {
+    total_token_usage: Value,
 }
 
 #[derive(Default, Deserialize)]
@@ -160,6 +169,17 @@ impl Trace {
         }
         let owner = key(&p.thread_id);
         if !p.thread_id.is_null() && owner != Some(identity.id) {
+            return Ok(());
+        }
+        if event.r#type == "event_msg" && p.r#type == "token_count" {
+            if let Some(total) = p
+                .info
+                .as_ref()
+                .and_then(|info| info.total_token_usage["total_tokens"].as_u64())
+                .filter(|n| *n > 0)
+            {
+                self.snapshot = self.snapshot.max(Some((at, total)));
+            }
             return Ok(());
         }
         if event.r#type == "token_usage_record" {
@@ -249,6 +269,7 @@ impl Trace {
     }
 
     pub(crate) fn merge(&mut self, other: &Trace) {
+        self.snapshot = self.snapshot.max(other.snapshot);
         self.responses.merge(&other.responses);
         self.partial |= other.partial || self.identity != other.identity;
         self.last = self.last.max(other.last);

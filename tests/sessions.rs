@@ -398,3 +398,40 @@ fn runaway_clears_after_low_cost_responses_even_while_active() {
     assert_eq!(row.state, "active");
     assert!(row.warning().is_none());
 }
+
+#[test]
+fn report_counts_direct_responses_once_and_separates_snapshots() {
+    let mut tree = started("history");
+    tree.append(
+        "u.jsonl",
+        &[usage(1, 9000), usage(1, 9000), usage(7200, 300)],
+    );
+    let mut child = usage(2, 200);
+    child["payload"]["thread_id"] = json!("secret-child");
+    tree.append(
+        "child.jsonl",
+        &[
+            meta("secret-child", Some("secret-thread")),
+            usage(3, 0),
+            child,
+        ],
+    );
+    tree.append("old.jsonl",&[meta("old",None),json!({"type":"event_msg","timestamp":time(1),"payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":54321}}}})]);
+    tree.scan(90000);
+    let h = tree.1.history(BASE + 90000, None);
+    assert_eq!(h.days.len(), 2);
+    assert_eq!(h.total.unwrap().total, 31500);
+    assert_eq!(h.subagent_total.unwrap().cached_input, 200);
+    assert_eq!(h.sessions.last().unwrap().snapshot_total, Some(54321));
+    assert!(!serde_json::to_string(&h).unwrap().contains("secret"));
+    let h = tree
+        .1
+        .history(BASE + 90000, Some(time::macros::date!(2023 - 11 - 15)));
+    assert_eq!(h.total.unwrap().responses, 1);
+    assert_eq!(h.sessions.len(), 1);
+    tree.append("u.jsonl", &[usage(1, 8000)]);
+    tree.scan(90000);
+    let h = tree.1.history(BASE + 90000, None);
+    assert_eq!(h.conflicts, 1);
+    assert_eq!(h.total.unwrap().responses, 2);
+}

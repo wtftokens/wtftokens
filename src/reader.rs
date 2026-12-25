@@ -61,6 +61,23 @@ impl Reader {
             .count()
     }
 
+    pub fn history(
+        &mut self,
+        now: i64,
+        day: Option<time::Date>,
+    ) -> crate::sessions::report::History {
+        let rows = self.sessions(now);
+        crate::sessions::report::build(
+            rows,
+            &self.index,
+            self.cursors.values().map(|c| &c.trace),
+            day,
+            self.skipped,
+            self.inaccessible,
+            self.unidentified_files(),
+        )
+    }
+
     pub fn sessions(&mut self, now: i64) -> Vec<Session> {
         self.index
             .reconstruct(self.cursors.values().map(|cursor| &cursor.trace), now)

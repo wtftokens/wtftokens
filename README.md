@@ -139,3 +139,19 @@ After `cargo build --release --locked`, run
 The script measures full JSON process launches and, on Unix with Python 3.11+,
 time to the dashboard footer in an 80×24 pseudo-terminal. It reports the first
 run separately from ten warm launches. The OS file cache is left intact.
+
+## Historical usage
+
+Run `wtftokens report` for daily totals and the five busiest threads and
+linked subagents. Expand a table with `--by day`, `--by session` or
+`--by subagent`. Add `--day YYYY-MM-DD` to filter by UTC response date.
+For example, `wtftokens report --by session --day 2026-12-25 --json`.
+The overall total always covers all matching threads. Linked subagents
+are already included. Match temporary numbers within the same report only.
+
+Input includes cache hits. Total equals input plus output, with no extra
+charge added for reasoning. Counts describe observed responses and cannot
+predict quota. Snapshot-only threads appear separately in expanded lists
+without date filters. Missing, skipped or capped data can understate usage.
+Validate a trusted, stable tree with
+`python3 -B tests/report_replay.py target/release/wtftokens ~/.codex/sessions`.

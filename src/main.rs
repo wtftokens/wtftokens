@@ -2,6 +2,7 @@
 
 mod alerts;
 mod dashboard;
+mod history;
 use clap::{Parser, Subcommand};
 use serde::Serialize;
 use std::env;
@@ -42,6 +43,15 @@ enum Command {
     Status,
     /// List reconstructed threads, parent links and failure episodes.
     Sessions,
+    /// Show observed token usage by UTC day, thread and linked subagent.
+    Report {
+        /// Expand one breakdown instead of showing the summary.
+        #[arg(long, value_enum)]
+        by: Option<history::Group>,
+        /// Include responses from this UTC day (YYYY-MM-DD).
+        #[arg(long,value_parser=history::date)]
+        day: Option<time::Date>,
+    },
     /// Follow local updates until interrupted.
     Watch {
         /// Send generic desktop warnings on macOS or Linux.
@@ -150,11 +160,18 @@ fn main() -> io::Result<()> {
 
     let interactive = !args.json
         && !args.plain
-        && !matches!(args.command, Some(Command::Status | Command::Sessions))
+        && !matches!(
+            args.command,
+            Some(Command::Status | Command::Sessions | Command::Report { .. })
+        )
         && io::stdout().is_terminal()
         && io::stdin().is_terminal()
         && env::var("TERM").as_deref() != Ok("dumb");
-    let mut reader = if interactive || matches!(args.command, Some(Command::Sessions)) {
+    let mut reader = if interactive
+        || matches!(
+            args.command,
+            Some(Command::Sessions | Command::Report { .. })
+        ) {
         Reader::with_sessions()
     } else {
         Reader::default()
@@ -168,6 +185,9 @@ fn main() -> io::Result<()> {
         reader
             .scan_with_clock(&root, &mut meter, &unix_time)
             .map_err(|_| io::Error::other("cannot read sessions directory; check --sessions"))?;
+        if let Some(Command::Report { by, day }) = args.command {
+            return history::display(reader.history(unix_time(), day), by, args.json);
+        }
         if matches!(args.command, Some(Command::Sessions)) {
             return list_sessions(&mut reader, args.json);
         }

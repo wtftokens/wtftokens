@@ -17,3 +17,4 @@
 - Activity summary and diagnostics
 - Response-level detection
 - Actionable dashboard alerts
+- Historical reports

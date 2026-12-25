@@ -109,3 +109,12 @@ It does not measure real-world accuracy. A window is not an incident.
 ```sh
 WTFTOKENS_REPLAY_DIR="$HOME/.codex/sessions" cargo test --locked --release --lib local_usage_history -- --ignored --nocapture
 ```
+
+## Historical reports
+
+A one-shot report uses the existing session scan and bounded response maps
+(8,192 entries per trace). Group by UTC response date and direct thread.
+Deduplicate response keys globally and exclude conflicts. Only resolved
+descendants enter the subagent subtotal. The latest positive cumulative
+snapshot is displayed separately for threads without detailed responses.
+Inherited totals have no safe daily attribution. No persistent index.
