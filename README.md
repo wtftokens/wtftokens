@@ -11,6 +11,7 @@ Use stable Rust with Cargo and an edition 2024 toolchain.
 ```sh
 cargo run -- status
 cargo run -- watch
+cargo run -- watch --warn-at 80 --critical-at 90 --rapid-points 3
 cargo run -- status --json
 ```
 
@@ -55,3 +56,8 @@ before relying on any percentage. The reference reads historical samples into me
 and is intended for one-shot validation only.
 
 See SECURITY.md before sharing diagnostics or contributing fixtures.
+
+Threshold flags apply to both commands. Use whole numbers with
+`0 < warn-at < critical-at < 100` and `rapid-points` from 1 through 100.
+A rapid rise is measured in percentage points of weekly allowance.
+Check concurrent sessions and recent automation before deciding what to pause.

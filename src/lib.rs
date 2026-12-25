@@ -5,6 +5,8 @@ pub mod reader;
 use chrono::DateTime;
 use serde_json::Value;
 
+pub mod detection;
+pub use detection::Thresholds;
 mod meter;
 pub use meter::{Meter, Reading, Status};
 

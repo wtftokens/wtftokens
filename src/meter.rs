@@ -1,3 +1,4 @@
+use crate::Thresholds;
 use std::collections::BTreeMap;
 
 #[cfg_attr(feature = "cli", derive(serde::Serialize))]
@@ -11,6 +12,7 @@ pub struct Reading {
 
 #[derive(Default)]
 pub struct Meter {
+    thresholds: Thresholds,
     // One sample per second, bounded by the ten-minute alert horizon.
     samples: BTreeMap<u32, BTreeMap<i64, Reading>>,
 }
@@ -37,6 +39,13 @@ impl Status {
 const MAX_AGE_SECONDS: i64 = 120;
 
 impl Meter {
+    pub fn with_thresholds(thresholds: Thresholds) -> Self {
+        Self {
+            thresholds,
+            ..Self::default()
+        }
+    }
+
     pub fn ingest(&mut self, reading: Reading, now: i64) {
         if reading.at > now
             || reading.reset <= reading.at
@@ -81,16 +90,9 @@ impl Meter {
                 let expired = now >= reading.reset;
                 let warning = if expired || age_seconds > MAX_AGE_SECONDS {
                     None
-                } else if reading.used >= 100.0 {
-                    Some("limit reached")
-                } else if reading.used >= 95.0 {
-                    Some("critical")
-                } else if reading.used >= 90.0 {
-                    Some("low allowance")
-                } else if reading.minutes == 10080 && reading.used >= first.used + 5.0 {
-                    Some("rapid usage")
                 } else {
-                    None
+                    self.thresholds
+                        .warning(reading.minutes, reading.used, rise_points)
                 };
                 Some(Status {
                     reading,

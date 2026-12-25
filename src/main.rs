@@ -6,7 +6,8 @@ use std::env;
 use std::io::{self, Write};
 use std::path::PathBuf;
 use std::time::Duration;
-use wtftokens::{Meter, Status, reader::Reader};
+use wtftokens::detection::{DEFAULT_CRITICAL, DEFAULT_RAPID, DEFAULT_WARN};
+use wtftokens::{Meter, Status, Thresholds, reader::Reader};
 
 #[derive(Parser)]
 #[command(version, about)]
@@ -16,6 +17,15 @@ struct Args {
     /// Output one JSON object per update.
     #[arg(long, global = true)]
     json: bool,
+    /// Warn at this percentage consumed.
+    #[arg(long, global = true, default_value_t = DEFAULT_WARN)]
+    warn_at: u8,
+    /// Escalate at this percentage consumed.
+    #[arg(long, global = true, default_value_t = DEFAULT_CRITICAL)]
+    critical_at: u8,
+    /// Weekly percentage point increase within ten minutes.
+    #[arg(long, global = true, default_value_t = DEFAULT_RAPID)]
+    rapid_points: u8,
     /// Override the Codex sessions directory.
     #[arg(long, global = true)]
     sessions: Option<PathBuf>,
@@ -109,7 +119,9 @@ fn main() -> io::Result<()> {
         .sessions
         .or_else(sessions_dir)
         .ok_or_else(|| io::Error::other("set --sessions to a local session directory"))?;
-    let mut meter = Meter::default();
+    let thresholds = Thresholds::new(args.warn_at, args.critical_at, args.rapid_points)
+        .map_err(|message| io::Error::new(io::ErrorKind::InvalidInput, message))?;
+    let mut meter = Meter::with_thresholds(thresholds);
     let mut reader = Reader::default();
     let mut previous = None;
     loop {

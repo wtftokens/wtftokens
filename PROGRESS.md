@@ -3,3 +3,4 @@
 - Native baseline
 - Accounting
 - Monitoring
+- Warning configuration
