@@ -1,0 +1,57 @@
+# wtftokens
+
+See how much of your Codex allowance is left and how fast it changed.
+
+Early development. No published packages. The Rust CLI is awaiting a full build and integration run.
+
+## Local development
+
+Use stable Rust with Cargo and an edition 2024 toolchain.
+
+```sh
+cargo run -- status
+cargo run -- watch
+cargo run -- status --json
+```
+
+By default the CLI reads the sessions folder under CODEX_HOME or ~/.codex.
+Pass --sessions to select a trusted local directory. Use one account per directory.
+Watch prints updates to the terminal. Ctrl-C stops it. Redirected JSON uses one object per update.
+Only run against session files you are authorized to read.
+
+## How warnings work
+
+The primary and secondary fields can change places. We identify five-hour and weekly
+meters by their window length, using account percentages recorded by Codex.
+The newest reading wins. Equal timestamps use the larger percentage. Account
+usage can include simultaneous work on other devices.
+
+- Weekly usage rising at least five percentage points in ten minutes triggers a rapid usage warning.
+- At 90%, 95% and 100% consumed, remaining allowance warnings take priority.
+- After two minutes without a reading, the meter is stale and warnings stop.
+- After a reset, wait for fresh telemetry. A missing reading tells us nothing about allowance.
+
+Watch scans metadata every second and reads new bytes after the initial scan.
+It keeps file positions in memory. Restarting requires a new scan. Truncation followed
+by rapid regrowth between polls can escape detection. Long runs with high file churn
+may accumulate old path entries. No desktop alerts, automatic intervention, or per-agent
+token accounting yet. A spike alone cannot identify a runaway agent.
+
+## Verify
+
+```sh
+cargo test --all-targets
+python3 tests/replay.py
+```
+
+The Python reference can also print the last observed account windows without a Rust build.
+
+```sh
+python3 tests/replay.py ~/.codex/sessions
+```
+
+Reference JSON contains epoch seconds. Ignore expired readings and check age_seconds
+before relying on any percentage. The reference reads historical samples into memory
+and is intended for one-shot validation only.
+
+See SECURITY.md before sharing diagnostics or contributing fixtures.

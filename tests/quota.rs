@@ -1,0 +1,92 @@
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+use wtftokens::{Meter, Reading, decode, reader::Reader};
+
+const SAMPLE: &str = include_str!("fixtures/example.jsonl");
+
+fn weekly(at: i64, used: f64) -> Reading {
+    Reading { at, used, minutes: 10080, reset: 5000 }
+}
+
+#[test]
+fn slot_changes_and_duplicate_events() {
+    let mut meter = Meter::default();
+    let expected = [
+        None, Some("rapid usage"), Some("rapid usage"), Some("low allowance"),
+        Some("critical"), Some("limit reached"), None,
+    ];
+    for (line, warning) in SAMPLE.lines().zip(expected) {
+        let records = decode(line.as_bytes()).unwrap();
+        let now = records[0].at;
+        for record in records {
+            meter.ingest(record, now);
+        }
+        let rows = meter.status(now);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[1].warning, warning);
+    }
+}
+
+#[test]
+fn old_out_of_order_and_expired_samples() {
+    let mut meter = Meter::default();
+    for t in [800, 100, 800] {
+        meter.ingest(weekly(t, if t == 800 { 80.0 } else { 5.0 }), 800);
+    }
+    assert_eq!(meter.status(800)[0].warning, None);
+    meter.ingest(weekly(810, 95.0), 810);
+    assert_eq!(meter.status(931)[0].warning, None);
+    assert!(meter.status(5000)[0].expired);
+}
+
+#[test]
+fn no_prompt_or_other_limit_as_account_usage() {
+    assert!(decode(br#"{"type":"response_item","payload":{"type":"token_count"}}"#).unwrap().is_empty());
+    let other = SAMPLE.lines().next().unwrap().replace("codex", "other");
+    assert!(decode(other.as_bytes()).unwrap().is_empty());
+    assert!(decode(b"{").is_err());
+}
+
+#[test]
+fn incomplete_lines_truncation_and_large_records() {
+    let dir = std::env::temp_dir().join(format!("wtftokens-test-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let file = dir.join("events.jsonl");
+    let mut reader = Reader::default();
+    let mut meter = Meter::default();
+    let now = 1798758300;
+    fs::write(&file, SAMPLE.lines().next().unwrap()).unwrap();
+    reader.scan(&dir, &mut meter, now).unwrap();
+    assert!(meter.status(now).is_empty());
+    let mut writer = OpenOptions::new().append(true).open(&file).unwrap();
+    writeln!(writer, "\n{}", "x".repeat(1_100_000)).unwrap();
+    drop(writer);
+    reader.scan(&dir, &mut meter, now).unwrap();
+    assert_eq!(reader.skipped, 1);
+    assert_eq!(meter.status(now).len(), 2);
+    fs::write(&file, SAMPLE).unwrap();
+    reader.scan(&dir, &mut meter, now).unwrap();
+    assert_eq!(meter.status(now)[1].reading.used, 1.0);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn json_output_never_echoes_prompt_or_path() {
+    let dir = std::env::temp_dir().join(format!("secret-path-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let mut data = String::from("{\"type\":\"message\",\"text\":\"secret-prompt\"}\n");
+    data.push_str(SAMPLE);
+    fs::write(dir.join("session.jsonl"), data).unwrap();
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_wtftokens"))
+        .args(["status", "--json", "--sessions"])
+        .arg(&dir)
+        .output()
+        .unwrap();
+    fs::remove_dir_all(dir).unwrap();
+    assert!(output.status.success());
+    assert!(output.stderr.is_empty());
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(!text.contains("secret-"));
+    let report: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert!(report["windows"].is_array());
+}
