@@ -5,7 +5,7 @@ use serde::Serialize;
 use std::env;
 use std::io::{self, Write};
 use std::path::PathBuf;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 use wtftokens::{Meter, Status, reader::Reader};
 
 #[derive(Parser)]
@@ -99,6 +99,10 @@ fn display(report: &Report, json: bool) -> io::Result<()> {
     Ok(())
 }
 
+fn unix_time() -> i64 {
+    chrono::DateTime::<chrono::Utc>::from(std::time::SystemTime::now()).timestamp()
+}
+
 fn main() -> io::Result<()> {
     let args = Args::parse();
     let root = args
@@ -109,15 +113,11 @@ fn main() -> io::Result<()> {
     let mut reader = Reader::default();
     let mut previous = None;
     loop {
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_err(io::Error::other)?
-            .as_secs() as i64;
         reader
-            .scan(&root, &mut meter, now)
+            .scan_with_clock(&root, &mut meter, &unix_time)
             .map_err(|_| io::Error::other("cannot read sessions directory; check --sessions"))?;
         let report = Report {
-            windows: meter.status(now),
+            windows: meter.status(unix_time()),
             skipped_records: reader.skipped,
             read_errors: reader.inaccessible,
         };

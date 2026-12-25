@@ -263,6 +263,7 @@ version = "0.1.0-alpha.1"
 dependencies = [
  "chrono",
  "clap",
+ "memchr",
  "serde",
  "serde_json",
 ]

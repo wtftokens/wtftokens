@@ -144,3 +144,52 @@ fn invalid_values_and_extreme_times_are_safe() {
     meter.ingest(weekly(i64::MIN, 95.), 1);
     assert!(meter.status(i64::MAX)[0].stale());
 }
+
+#[test]
+fn scan_defers_concurrent_appends_and_releases_deleted_paths() {
+    let dir = std::env::temp_dir().join(format!("watch-race-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let file = dir.join("events.jsonl");
+    let mut reader = Reader::default();
+    let mut meter = Meter::default();
+    let now = 1798758300;
+    fs::write(&file, format!("{}\n", SAMPLE.lines().next().unwrap())).unwrap();
+    reader
+        .scan_with_clock(&dir, &mut meter, &|| {
+            let mut writer = OpenOptions::new().append(true).open(&file).unwrap();
+            writer.write_all(SAMPLE.as_bytes()).unwrap();
+            now
+        })
+        .unwrap();
+    assert_eq!(meter.status(now)[1].reading.used, 42.);
+    reader.scan(&dir, &mut meter, now).unwrap();
+    assert_eq!(meter.status(now)[1].reading.used, 1.);
+    fs::rename(&file, dir.join("hidden")).unwrap();
+    reader.scan(&dir, &mut meter, now).unwrap();
+    fs::rename(dir.join("hidden"), &file).unwrap();
+    let mut replay = Meter::default();
+    reader.scan(&dir, &mut replay, now).unwrap();
+    assert_eq!(replay.status(now).len(), 2);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn skips_symlinks_and_rejects_linked_root() {
+    use std::os::unix::fs::symlink;
+    let dir = std::env::temp_dir().join(format!("watch-link-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    fs::write(dir.join("outside"), SAMPLE).unwrap();
+    symlink(dir.join("outside"), dir.join("link.jsonl")).unwrap();
+    symlink(&dir, dir.join("loop")).unwrap();
+    let mut reader = Reader::default();
+    let mut meter = Meter::default();
+    reader.scan(&dir, &mut meter, 1798758300).unwrap();
+    assert!(meter.status(1798758300).is_empty());
+    assert!(
+        reader
+            .scan(&dir.join("loop"), &mut meter, 1798758300)
+            .is_err()
+    );
+    fs::remove_dir_all(dir).unwrap();
+}

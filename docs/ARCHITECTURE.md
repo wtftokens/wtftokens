@@ -12,3 +12,14 @@ There is no database, background service or runtime network client.
 
 Clap derives the CLI, chrono handles RFC3339 and UTC formatting, serde derives
 the report schema and serde_json handles both JSONL input and JSON output.
+
+Each poll samples a file's size before reading the clock and consumes at most
+that many bytes. Later appends wait for the next poll. A length and modification
+time pair avoids rereading unchanged incomplete lines. A changed identity,
+observed shrink or same-size rewrite with a changed timestamp restarts that
+file. Deleted paths lose their cursor. Observations already received are
+account facts and are retained independently of source file lifetime.
+
+memchr supplies byte and substring search on the hot scan path. It was already
+in the lockfile via serde_json. The literal token_count prefilter assumes
+ordinary Codex serialization and misses Unicode-escaped spellings.

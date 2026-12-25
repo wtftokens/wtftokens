@@ -33,8 +33,8 @@ usage can include simultaneous work on other devices.
 
 Watch scans metadata every second and reads new bytes after the initial scan.
 It keeps file positions in memory. Restarting requires a new scan. Truncation followed
-by rapid regrowth between polls can escape detection. Long runs with high file churn
-may accumulate old path entries. No desktop alerts, automatic intervention, or per-agent
+by rapid regrowth between polls can escape detection. Deleted files lose their cursors,
+but observed account readings remain until superseded or expired. No desktop alerts, automatic intervention, or per-agent
 token accounting yet. A spike alone cannot identify a runaway agent.
 
 ## Verify
