@@ -41,8 +41,13 @@ token accounting yet. A spike alone cannot identify a runaway agent.
 ## Verify
 
 ```sh
-cargo test --all-targets
+cargo fmt --all -- --check
+cargo clippy --locked --all-targets --all-features -- -D warnings
+cargo test --locked --all-targets
 python3 tests/replay.py
+python3 tests/watch.py target/debug/wtftokens
+cargo audit --deny warnings
+cargo deny check
 ```
 
 The Python reference can also print the last observed account windows without a Rust build.

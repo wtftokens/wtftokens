@@ -2,8 +2,8 @@
 
 pub mod reader;
 
-use chrono::DateTime;
 use serde_json::Value;
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 pub mod detection;
 pub use detection::Thresholds;
@@ -23,11 +23,11 @@ pub fn decode(line: &[u8]) -> Result<Vec<Reading>, serde_json::Error> {
     }
     let Some(time) = event["timestamp"]
         .as_str()
-        .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
+        .and_then(|s| OffsetDateTime::parse(s, &Rfc3339).ok())
     else {
         return Ok(Vec::new());
     };
-    let at = time.timestamp();
+    let at = time.unix_timestamp();
     Ok(["primary", "secondary"]
         .into_iter()
         .filter_map(|slot| {
@@ -38,7 +38,7 @@ pub fn decode(line: &[u8]) -> Result<Vec<Reading>, serde_json::Error> {
             (matches!(minutes, 300 | 10080)
                 && (0.0..=100.0).contains(&used)
                 && reset > at
-                && DateTime::from_timestamp(reset, 0).is_some())
+                && OffsetDateTime::from_unix_timestamp(reset).is_ok())
             .then_some(Reading {
                 at,
                 minutes,

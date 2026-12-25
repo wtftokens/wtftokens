@@ -13,3 +13,12 @@ Do not rely on warnings as spending controls.
 
 Never share raw sessions, paths, IDs, or credentials in issues. Report security
 problems privately to the repository owner using only a synthetic reproduction.
+
+The 1 MiB limit includes the newline. An oversized record is counted once
+even when it spans polls. The skipped count also covers malformed JSON with
+the literal token_count marker. It does not count every unsupported schema.
+The reader trusts ancestor directories and does not detect hard links.
+
+Review Cargo.lock changes alongside deny.toml. CI checks RustSec advisories,
+licenses, sources and duplicate versions. Keep checkout pinned and review
+tool version changes separately from application changes.

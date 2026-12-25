@@ -19,3 +19,12 @@ jobs:
       - run: python tests/replay.py
       - run: python tests/watch.py target/debug/wtftokens
       - run: cargo fmt --all -- --check
+  dependencies:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: cargo install --locked cargo-audit@0.23.0 cargo-deny@0.22.3
+      - run: cargo audit --deny warnings
+      - run: cargo deny check

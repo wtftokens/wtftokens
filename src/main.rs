@@ -77,8 +77,14 @@ fn display(report: &Report, json: bool) -> io::Result<()> {
             writeln!(out, "{label:8}  Reset passed. Waiting for a fresh reading.")?;
             continue;
         }
-        let reset = chrono::DateTime::from_timestamp(r.reset, 0)
-            .map(|t| t.format("%b %d %H:%M UTC").to_string())
+        let reset = time::OffsetDateTime::from_unix_timestamp(r.reset)
+            .ok()
+            .and_then(|t| {
+                t.format(time::macros::format_description!(
+                    "[month repr:short] [day] [hour]:[minute] UTC"
+                ))
+                .ok()
+            })
             .unwrap_or_else(|| "unknown".to_owned());
         let state = if row.stale() {
             "stale"
@@ -110,7 +116,7 @@ fn display(report: &Report, json: bool) -> io::Result<()> {
 }
 
 fn unix_time() -> i64 {
-    chrono::DateTime::<chrono::Utc>::from(std::time::SystemTime::now()).timestamp()
+    time::OffsetDateTime::now_utc().unix_timestamp()
 }
 
 fn main() -> io::Result<()> {

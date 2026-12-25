@@ -4,3 +4,4 @@
 - Accounting
 - Monitoring
 - Warning configuration
+- Dependency gate and current state

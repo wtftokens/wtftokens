@@ -10,7 +10,7 @@ Meter orders the readings and calculates changes and warnings. main.rs handles
 polling and presentation. Never derive per-session spend from shared quota.
 There is no database, background service or runtime network client.
 
-Clap derives the CLI, chrono handles RFC3339 and UTC formatting, serde derives
+Clap derives the CLI, the time crate handles RFC3339 and UTC formatting, serde derives
 the report schema and serde_json handles both JSONL input and JSON output.
 
 Each poll samples a file's size before reading the clock and consumes at most
