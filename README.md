@@ -32,7 +32,7 @@ usage can include simultaneous work on other devices.
 - After two minutes without a reading, the meter is stale and warnings stop.
 - After a reset, wait for fresh telemetry. A missing reading tells us nothing about allowance.
 
-Watch scans metadata every second and reads new bytes after the initial scan.
+Watch waits 750 ms between metadata scans and reads new bytes after the initial scan.
 It keeps file positions in memory. Restarting requires a new scan. Truncation followed
 by rapid regrowth between polls can escape detection. Deleted files lose their cursors,
 but observed account readings remain until superseded or expired. No desktop alerts, automatic intervention, or per-agent

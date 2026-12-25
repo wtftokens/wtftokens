@@ -193,3 +193,25 @@ fn skips_symlinks_and_rejects_linked_root() {
     );
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn parallel_history_preserves_both_shards_and_offsets() {
+    let dir = std::env::temp_dir().join(format!("watch-shards-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let mut reader = Reader::default();
+    let mut meter = Meter::default();
+    for (i, line) in SAMPLE.lines().take(2).enumerate() {
+        let mut file = fs::File::create(dir.join(format!("{i}.jsonl"))).unwrap();
+        file.set_len(32 * 1024 * 1024).unwrap();
+        use std::io::{Seek, SeekFrom};
+        file.seek(SeekFrom::End(0)).unwrap();
+        writeln!(file, "\n{line}").unwrap();
+    }
+    let now = 1798758060;
+    for _ in 0..2 {
+        reader.scan(&dir, &mut meter, now).unwrap();
+        assert_eq!(reader.skipped, 2);
+        assert_eq!(meter.status(now)[1].rise_points, 5.);
+    }
+    fs::remove_dir_all(dir).unwrap();
+}

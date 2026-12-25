@@ -45,7 +45,7 @@ impl Reader {
         &mut self,
         root: &Path,
         meter: &mut Meter,
-        clock: &dyn Fn() -> i64,
+        clock: &(dyn Fn() -> i64 + Sync),
     ) -> io::Result<()> {
         self.inaccessible = 0;
         if !root.symlink_metadata()?.is_dir() {
@@ -54,17 +54,56 @@ impl Reader {
         for cursor in self.cursors.values_mut() {
             cursor.seen = false;
         }
-        self.visit(root, 0, meter, clock)?;
+        let mut files = Vec::new();
+        self.visit(root, 0, &mut files)?;
+        // Parallelize only large first scans. Keep incremental polls single threaded.
+        if self.cursors.is_empty()
+            && files.len() > 1
+            && files.iter().map(|(_, m)| u128::from(m.len())).sum::<u128>() >= 64 * 1024 * 1024
+        {
+            files.sort_unstable_by_key(|(_, meta)| meta.len());
+            let (left, right): (Vec<_>, Vec<_>) =
+                files.into_iter().enumerate().partition(|(i, _)| i % 2 == 0);
+            std::thread::scope(|scope| -> io::Result<()> {
+                let worker = std::thread::Builder::new().spawn_scoped(scope, move || {
+                    let mut reader = Reader::default();
+                    let mut partial = Meter::default();
+                    reader.consume(right.into_iter().map(|(_, f)| f), &mut partial, clock);
+                    (reader, partial)
+                })?;
+                self.consume(left.into_iter().map(|(_, f)| f), meter, clock);
+                let (reader, partial) = worker
+                    .join()
+                    .map_err(|_| io::Error::other("scan worker failed"))?;
+                self.cursors.extend(reader.cursors);
+                self.skipped += reader.skipped;
+                self.inaccessible += reader.inaccessible;
+                meter.merge(partial);
+                Ok(())
+            })?;
+        } else {
+            self.consume(files, meter, clock);
+        }
         self.cursors.retain(|_, cursor| cursor.seen);
         Ok(())
+    }
+
+    fn consume(
+        &mut self,
+        files: impl IntoIterator<Item = (PathBuf, Metadata)>,
+        meter: &mut Meter,
+        clock: &dyn Fn() -> i64,
+    ) {
+        for (path, meta) in files {
+            self.inaccessible += usize::from(self.tail(&path, meta, meter, clock).is_err());
+        }
     }
 
     fn visit(
         &mut self,
         dir: &Path,
         depth: usize,
-        meter: &mut Meter,
-        clock: &dyn Fn() -> i64,
+        files: &mut Vec<(PathBuf, Metadata)>,
     ) -> io::Result<()> {
         for entry in fs::read_dir(dir)? {
             let Ok(entry) = entry else {
@@ -77,9 +116,10 @@ impl Reader {
                 continue;
             };
             let result = if meta.is_dir() && depth < 3 {
-                self.visit(&path, depth + 1, meter, clock)
+                self.visit(&path, depth + 1, files)
             } else if meta.is_file() && path.extension().is_some_and(|ext| ext == "jsonl") {
-                self.tail(&path, meta, meter, clock)
+                files.push((path, meta));
+                Ok(())
             } else {
                 continue;
             };
@@ -126,7 +166,11 @@ impl Reader {
         let now = clock();
         let mut file = file;
         file.seek(SeekFrom::Start(cursor.offset))?;
-        let mut input = BufReader::new(file.take(meta.len() - cursor.offset));
+        // Amortize reads over many records during the initial history scan.
+        let remaining = meta.len() - cursor.offset;
+        let mut input =
+            BufReader::with_capacity(remaining.min(1024 * 1024) as usize, file.take(remaining));
+        let marker = memchr::memmem::Finder::new(b"token_count");
         let mut line = Vec::new();
         loop {
             let buf = input.fill_buf()?;
@@ -149,22 +193,27 @@ impl Reader {
             if cursor.discarding {
                 cursor.offset += n as u64;
                 cursor.discarding = newline.is_none();
-            } else {
+            } else if newline.is_none() {
                 line.extend_from_slice(&buf[..n]);
-                if newline.is_some() {
-                    cursor.offset += line.len() as u64;
-                    if memchr::memmem::find(&line, b"token_count").is_some() {
-                        match decode(&line) {
-                            Ok(samples) => {
-                                for sample in samples {
-                                    meter.ingest(sample, now);
-                                }
+            } else {
+                let record = if line.is_empty() {
+                    &buf[..n]
+                } else {
+                    line.extend_from_slice(&buf[..n]);
+                    line.as_slice()
+                };
+                cursor.offset += record.len() as u64;
+                if marker.find(record).is_some() {
+                    match decode(record) {
+                        Ok(samples) => {
+                            for sample in samples {
+                                meter.ingest(sample, now);
                             }
-                            Err(_) => self.skipped += 1,
                         }
+                        Err(_) => self.skipped += 1,
                     }
-                    line.clear();
                 }
+                line.clear();
             }
             input.consume(n);
         }

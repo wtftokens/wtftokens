@@ -164,6 +164,6 @@ fn main() -> io::Result<()> {
         if !matches!(args.command, Some(Command::Watch)) {
             return Ok(());
         }
-        std::thread::sleep(Duration::from_secs(1));
+        std::thread::sleep(Duration::from_millis(750));
     }
 }

@@ -23,3 +23,10 @@ account facts and are retained independently of source file lifetime.
 memchr supplies byte and substring search on the hot scan path. It was already
 in the lockfile via serde_json. The literal token_count prefilter assumes
 ordinary Codex serialization and misses Unicode-escaped spellings.
+
+Initial histories at least 64 MiB across multiple files use one scoped worker
+alongside the calling thread. Alternating sorted file sizes spreads large
+files across both readers. Merging their bounded histories is safe because
+the combined cutoff cannot be earlier than either local cutoff. Smaller
+scans avoid thread setup. Each reader borrows complete lines directly from
+a buffer of at most 1 MiB and assembles split lines separately.

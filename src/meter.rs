@@ -46,6 +46,16 @@ impl Meter {
         }
     }
 
+    // Each shard already validated event times. Its last ten minutes contain
+    // every sample that could survive the combined history cutoff.
+    pub(crate) fn merge(&mut self, other: Self) {
+        for history in other.samples.into_values() {
+            for reading in history.into_values() {
+                self.ingest(reading, reading.at);
+            }
+        }
+    }
+
     pub fn ingest(&mut self, reading: Reading, now: i64) {
         if reading.at > now
             || reading.reset <= reading.at
