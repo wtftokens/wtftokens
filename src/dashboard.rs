@@ -235,6 +235,21 @@ fn layout(
                 lines.push((tone(s), format!("  #{}   {detail}", s.label)));
             }
         }
+        if offset == 0
+            && !tree
+            && height >= 12
+            && width >= 58
+            && let Some((work, label)) = sessions
+                .iter()
+                .filter(|s| s.high_usage)
+                .filter_map(|s| Some((s.recent_work?, s.label)))
+                .max()
+        {
+            lines.push((
+                Color::DarkYellow,
+                format!("  #{label}   {work} uncached input + output in 5m"),
+            ));
+        }
         let available = height.saturating_sub(lines.len() + footer.len() + 1);
         let shown = history(&mut lines, sessions, offset, tree, width, available);
         if !compact && shown > 0 {
@@ -543,6 +558,7 @@ fn state_label(s: &Session) -> &'static str {
         Some(Warning::RepeatedFailures) => "retry loop?",
         Some(Warning::Runaway) => "runaway?",
         Some(Warning::CacheDrop) => "cache drop",
+        None if s.high_usage => "high usage",
         None if s.partial => "partial",
         None => s.state,
     }
@@ -553,7 +569,7 @@ fn tone(s: &Session) -> Color {
         Color::DarkYellow
     } else if s.warning().is_some() {
         Color::Red
-    } else if s.partial || s.depth.is_none() || s.depth.is_some_and(|d| d > 1) {
+    } else if s.high_usage || s.partial || s.depth.is_none() || s.depth.is_some_and(|d| d > 1) {
         Color::DarkYellow
     } else {
         NORMAL

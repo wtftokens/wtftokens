@@ -10,6 +10,29 @@ pub struct Alerts {
     previous: BTreeMap<u32, (i64, Option<&'static str>)>,
     child: Option<(std::process::Child, Instant)>,
     pending: bool,
+    bursts: Bursts,
+}
+
+#[derive(Default)]
+struct Bursts {
+    sent: BTreeMap<usize, Instant>,
+}
+
+impl Bursts {
+    // Keep the latch while above threshold, and for five minutes after sending.
+    fn check(&mut self, hot: &[usize], now: Instant) -> bool {
+        self.sent.retain(|id, at| {
+            now.duration_since(*at) < Duration::from_secs(300) || hot.contains(id)
+        });
+        let mut changed = false;
+        for &id in hot {
+            if let std::collections::btree_map::Entry::Vacant(entry) = self.sent.entry(id) {
+                entry.insert(now);
+                changed = true;
+            }
+        }
+        changed
+    }
 }
 
 impl Alerts {
@@ -23,7 +46,11 @@ impl Alerts {
             && old.is_none_or(|(reset, warning)| reset <= r.at || warning != row.warning)
     }
 
-    pub fn update(&mut self, rows: &[Status]) -> io::Result<()> {
+    pub fn update(
+        &mut self,
+        rows: &[Status],
+        sessions: &[wtftokens::sessions::Session],
+    ) -> io::Result<()> {
         for row in rows {
             self.pending |= self.changed(row);
         }
@@ -44,32 +71,50 @@ impl Alerts {
                 None => return Ok(()),
             }
         }
-        if self.pending {
-            self.pending = false;
-            if rows.iter().any(|row| row.warning.is_some()) {
-                let child = desktop_command()?
-                    .stdin(Stdio::null())
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .spawn()?;
-                self.child = Some((child, Instant::now()));
-            }
+        let quota = std::mem::take(&mut self.pending)
+            && rows
+                .iter()
+                .any(|row| row.warning.is_some() && !row.stale() && !row.expired);
+        let hot: Vec<_> = sessions
+            .iter()
+            .filter(|s| s.high_usage)
+            .map(|s| s.label)
+            .collect();
+        // Serialize helpers. Recheck session evidence on the next poll after a quota alert.
+        if quota || self.bursts.check(&hot, Instant::now()) {
+            let child = desktop_command(!quota)?
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()?;
+            self.child = Some((child, Instant::now()));
         }
         Ok(())
     }
 }
 
-fn desktop_command() -> io::Result<Command> {
+fn desktop_command(burst: bool) -> io::Result<Command> {
     let mut command;
     if cfg!(target_os = "macos") {
         command = Command::new("/usr/bin/osascript");
-        command.args(["-e", r#"display notification "Check allowance and active sessions before continuing." with title "wtftokens · Usage warning""#]);
+        if burst {
+            command.args(["-e",r#"display notification "High token use in one session over five minutes. Check Activity." with title "wtftokens · Session alert""#]);
+        } else {
+            command.args(["-e", r#"display notification "Check allowance and active sessions before continuing." with title "wtftokens · Usage warning""#]);
+        }
     } else if cfg!(target_os = "linux") {
         command = Command::new("/usr/bin/notify-send");
-        command.args([
-            "wtftokens · Usage warning",
-            "Check allowance and active sessions before continuing.",
-        ]);
+        if burst {
+            command.args([
+                "wtftokens · Session alert",
+                "High token use in one session over five minutes. Check Activity.",
+            ]);
+        } else {
+            command.args([
+                "wtftokens · Usage warning",
+                "Check allowance and active sessions before continuing.",
+            ]);
+        }
     } else {
         return Err(io::ErrorKind::Unsupported.into());
     }
@@ -107,4 +152,17 @@ mod tests {
             assert!(!alerts.changed(&meter.status(at + 121)[0]));
         }
     }
+}
+
+#[test]
+fn bursts_rearm_independently_after_cooling_down() {
+    let mut b = Bursts::default();
+    let t = Instant::now();
+    assert!(b.check(&[1], t));
+    assert!(!b.check(&[1], t));
+    assert!(b.check(&[1, 2], t));
+    assert!(!b.check(&[], t));
+    assert!(!b.check(&[1], t + Duration::from_secs(299)));
+    assert!(!b.check(&[1], t + Duration::from_secs(301)));
+    assert!(b.check(&[1, 2], t + Duration::from_secs(302)));
 }

@@ -118,3 +118,12 @@ Deduplicate response keys globally and exclude conflicts. Only resolved
 descendants enter the subagent subtotal. The latest positive cumulative
 snapshot is displayed separately for threads without detailed responses.
 Inherited totals have no safe daily attribution. No persistent index.
+
+## Session notifications
+
+Watch with notifications reconstructs sessions even in plain mode.
+Sum deduplicated direct uncached input and output across turns in the last
+300 seconds. Require a response in the last minute. Latch each temporary
+label until it clears and a five-minute monotonic cooldown expires.
+Coalesce simultaneous crossings and serialize helpers with quota priority.
+Only Activity shows the affected thread and volume.

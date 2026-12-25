@@ -14,3 +14,7 @@
 7. Document diagnostics, installation and release verification. Prepare signed
    provenance, checksums and SBOMs for native binaries and package wrappers.
 8. Require cross-platform CI, security review and explicit release approval.
+
+Local reports and opt-in session volume alerts are implemented. Remaining
+validation includes visible delivery under desktop permission and Focus
+settings and long-running alert frequency on varied workloads.

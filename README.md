@@ -155,3 +155,18 @@ predict quota. Snapshot-only threads appear separately in expanded lists
 without date filters. Missing, skipped or capped data can understate usage.
 Validate a trusted, stable tree with
 `python3 -B tests/report_replay.py target/release/wtftokens ~/.codex/sessions`.
+
+### Fast session notifications
+
+Keep `wtftokens watch --notify` running on the desktop that has the logs.
+Alongside quota alerts, the default session threshold is 50,000 uncached
+input plus output tokens in a rolling five minutes. Customize with
+`wtftokens watch --notify --session-tokens 25000`. Each thread counts
+independently across turns. Tab opens Activity with the highest flagged
+volume and temporary session number. The main dashboard stays unchanged.
+
+Only detailed responses with fresh activity in the last minute qualify.
+Recent gaps, conflicts and incomplete threads suppress alerts. Simultaneous
+crossings share a banner. A thread must clear and wait at least five minutes
+from its last alert to rearm. Restarting resets this state. This is a
+volume signal and does not imply waste or a billing amount.

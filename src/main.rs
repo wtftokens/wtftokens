@@ -57,6 +57,9 @@ enum Command {
         /// Send generic desktop warnings on macOS or Linux.
         #[arg(long)]
         notify: bool,
+        /// Five-minute uncached input plus output threshold per thread (default 50000).
+        #[arg(long,requires="notify",value_parser=clap::value_parser!(u64).range(1..))]
+        session_tokens: Option<u64>,
     },
 }
 
@@ -167,7 +170,15 @@ fn main() -> io::Result<()> {
         && io::stdout().is_terminal()
         && io::stdin().is_terminal()
         && env::var("TERM").as_deref() != Ok("dumb");
+    let threshold = match args.command {
+        Some(Command::Watch {
+            notify: true,
+            session_tokens,
+        }) => Some(session_tokens.unwrap_or(50_000)),
+        _ => None,
+    };
     let mut reader = if interactive
+        || threshold.is_some()
         || matches!(
             args.command,
             Some(Command::Sessions | Command::Report { .. })
@@ -178,8 +189,7 @@ fn main() -> io::Result<()> {
     };
     let mut screen = interactive.then(dashboard::Screen::enter).transpose()?;
     let mut previous = None;
-    let mut alerts =
-        matches!(args.command, Some(Command::Watch { notify: true })).then(alerts::Alerts::default);
+    let mut alerts = threshold.map(|_| alerts::Alerts::default());
     let mut notification_failed = false;
     loop {
         reader
@@ -202,8 +212,18 @@ fn main() -> io::Result<()> {
                 0
             },
         };
+        let mut recent = if interactive || alerts.is_some() {
+            reader.sessions(unix_time())
+        } else {
+            Vec::new()
+        };
+        if let Some(limit) = threshold {
+            for session in &mut recent {
+                session.high_usage = session.recent_work.is_some_and(|n| n >= limit);
+            }
+        }
         if let Some(alerts) = alerts.as_mut()
-            && alerts.update(&report.windows).is_err()
+            && alerts.update(&report.windows, &recent).is_err()
             && !notification_failed
         {
             notification_failed = true;
@@ -215,7 +235,6 @@ fn main() -> io::Result<()> {
         }
         let interval = Duration::from_millis(750);
         if let Some(screen) = screen.as_mut() {
-            let recent = reader.sessions(unix_time());
             if screen.show(&report, &recent, notification_failed, interval)? {
                 return Ok(());
             }

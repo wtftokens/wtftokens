@@ -435,3 +435,16 @@ fn report_counts_direct_responses_once_and_separates_snapshots() {
     assert_eq!(h.conflicts, 1);
     assert_eq!(h.total.unwrap().responses, 2);
 }
+
+#[test]
+fn burst_counts_across_turns_excluding_cache_duplicates_and_old_work() {
+    let mut tree = started("burst");
+    let mut next = usage(26, 10000);
+    next["payload"]["turn_id"] = json!("next");
+    tree.append(
+        "u.jsonl",
+        &[usage(1, 0), usage(2, 7000), usage(2, 7000), next],
+    );
+    assert_eq!(tree.scan(312)[0].recent_work, Some(4000));
+    assert_eq!(tree.scan(375)[0].recent_work, None);
+}

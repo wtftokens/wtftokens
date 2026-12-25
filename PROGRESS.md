@@ -18,3 +18,4 @@
 - Response-level detection
 - Actionable dashboard alerts
 - Historical reports
+- Fast session alerts

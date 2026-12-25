@@ -299,6 +299,10 @@ pub struct Session {
     pub failure_loops: usize,
     pub loop_warning: bool,
     pub usage: Option<Evidence>,
+    #[serde(skip)]
+    pub recent_work: Option<u64>,
+    #[serde(skip)]
+    pub high_usage: bool,
     pub partial: bool,
 }
 
@@ -421,6 +425,12 @@ impl Index {
                 _ => None,
             };
             rows.push(Session {
+                recent_work: if trace.partial {
+                    None
+                } else {
+                    trace.responses.recent_work(now)
+                },
+                high_usage: false,
                 usage,
                 label: self.labels[&id],
                 parent: parents.get(&id).and_then(|p| self.labels.get(p)).copied(),

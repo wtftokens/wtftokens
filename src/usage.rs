@@ -90,6 +90,25 @@ impl Responses {
         }
     }
 
+    pub fn recent_work(&self, now: i64) -> Option<u64> {
+        let end = now.saturating_mul(1000).saturating_add(999);
+        let start = end.saturating_sub(WINDOW_MS);
+        if self.overflow || self.barrier.is_some_and(|t| t > start) {
+            return None;
+        }
+        let mut total = 0;
+        let mut fresh = false;
+        for s in self
+            .entries
+            .values()
+            .filter(|s| s.at > start && s.at <= end)
+        {
+            total += s.work();
+            fresh |= end - s.at <= FRESH_MS;
+        }
+        fresh.then_some(total)
+    }
+
     pub fn evaluate(&self, turn: u64, start: i64, now_ms: i64) -> Option<Evidence> {
         if self.overflow {
             return None;
