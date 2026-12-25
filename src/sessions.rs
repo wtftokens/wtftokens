@@ -1,0 +1,367 @@
+//! Reconstruct Codex threads without retaining commands or exposing identifiers.
+use crate::retries::{Attempt, loops};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::hash::{BuildHasher, RandomState};
+use std::sync::LazyLock;
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+
+// Process-local keys let independent reader workers recognize the same events.
+type Key = u64;
+static KEYS: LazyLock<RandomState> = LazyLock::new(RandomState::new);
+const MAX_EVENTS: usize = 8192;
+const RECENT_SECONDS: i64 = 120;
+
+fn key(value: &Value) -> Option<Key> {
+    let text = value.as_str()?;
+    (!text.is_empty()).then(|| KEYS.hash_one(text))
+}
+
+fn millis(value: &Value) -> Option<i64> {
+    let time = OffsetDateTime::parse(value.as_str()?, &Rfc3339).ok()?;
+    i64::try_from(time.unix_timestamp_nanos() / 1_000_000).ok()
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Identity {
+    id: Key,
+    parent: Option<Key>,
+    created: i64,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Phase {
+    Started,
+    Completed,
+    Aborted,
+}
+
+#[derive(Default)]
+pub(crate) struct Trace {
+    identity: Option<Identity>,
+    last: Option<i64>,
+    turns: HashMap<Key, (i64, Phase)>,
+    commands: HashMap<Key, Attempt>,
+    partial: bool,
+}
+
+// Deserialize only the fields needed for correlation. Never allocate message
+// bodies, full tool outputs or base instructions.
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Event {
+    r#type: Value,
+    timestamp: Value,
+    #[serde(deserialize_with = "crate::payload_object")]
+    payload: Payload,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Payload {
+    r#type: Value,
+    timestamp: Value,
+    id: Value,
+    parent_thread_id: Value,
+    source: Value,
+    turn_id: Value,
+    thread_id: Value,
+    #[serde(deserialize_with = "crate::payload_object")]
+    item: Item,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Item {
+    r#type: Value,
+    id: Value,
+    command: Value,
+    cwd: Value,
+    status: Value,
+    exit_code: Value,
+}
+
+impl Trace {
+    pub(crate) fn record(&mut self, line: &[u8], now: i64) -> Result<(), serde_json::Error> {
+        if !line.trim_ascii_start().starts_with(b"{") {
+            return Ok(());
+        }
+        let event: Event = serde_json::from_slice(line)?;
+        let p = &event.payload;
+        if event.r#type == "session_meta" {
+            let Some(id) = key(&p.id) else {
+                self.partial = true;
+                return Ok(());
+            };
+            let parent = (!p.parent_thread_id.is_null())
+                .then_some(&p.parent_thread_id)
+                .or_else(|| p.source.pointer("/subagent/thread_spawn/parent_thread_id"));
+            let identity = Identity {
+                id,
+                parent: parent.and_then(key),
+                created: millis(&p.timestamp)
+                    .or_else(|| millis(&event.timestamp))
+                    .unwrap_or(0),
+            };
+            if let Some(existing) = self.identity {
+                // A fork can replay another session's metadata.
+                self.partial |= existing != identity;
+            } else {
+                self.partial |= parent.is_some() && identity.parent.is_none();
+                self.identity = Some(identity);
+            }
+            return Ok(());
+        }
+        let Some(identity) = self.identity else {
+            return Ok(());
+        };
+        if event.r#type != "event_msg" {
+            return Ok(());
+        }
+        let Some(at) = millis(&event.timestamp) else {
+            return Ok(());
+        };
+        if at < identity.created || at / 1000 > now {
+            return Ok(());
+        }
+        let owner = key(&p.thread_id);
+        if !p.thread_id.is_null() && owner != Some(identity.id) {
+            return Ok(());
+        }
+        let Some(turn) = key(&p.turn_id) else {
+            return Ok(());
+        };
+        let phase = match p.r#type.as_str() {
+            Some("task_started") => Some(Phase::Started),
+            Some("task_complete") => Some(Phase::Completed),
+            Some("turn_aborted") => Some(Phase::Aborted),
+            Some("item_completed") if owner == Some(identity.id) => None,
+            _ => return Ok(()),
+        };
+        self.last = self.last.max(Some(at));
+        if let Some(phase) = phase {
+            self.turn(turn, (at, phase));
+        } else if p.item.r#type == "CommandExecution" {
+            self.command(&p.item, at, turn);
+        }
+        Ok(())
+    }
+
+    fn turn(&mut self, id: Key, state: (i64, Phase)) {
+        if self.turns.len() >= MAX_EVENTS && !self.turns.contains_key(&id) {
+            self.partial = true;
+            return;
+        }
+        self.turns
+            .entry(id)
+            .and_modify(|v| *v = (*v).max(state))
+            .or_insert(state);
+    }
+
+    fn command(&mut self, item: &Item, at: i64, turn: Key) {
+        let Some(id) = key(&item.id) else {
+            self.partial = true;
+            return;
+        };
+        let signature = item
+            .command
+            .as_array()
+            .filter(|args| !args.is_empty() && args.iter().all(Value::is_string))
+            .map(|args| KEYS.hash_one((args, item.cwd.as_str())));
+        let failed = match (item.status.as_str(), item.exit_code.as_i64()) {
+            (Some("failed"), Some(code)) if code != 0 => Some(true),
+            (Some("completed"), Some(0)) => Some(false),
+            _ => None,
+        };
+        self.insert(
+            id,
+            Attempt {
+                at,
+                turn,
+                signature,
+                failed,
+            },
+        );
+    }
+
+    fn insert(&mut self, id: Key, attempt: Attempt) {
+        if let Some(old) = self.commands.get(&id) {
+            self.partial |= *old != attempt;
+        } else if self.commands.len() < MAX_EVENTS {
+            self.commands.insert(id, attempt);
+        } else {
+            self.partial = true;
+        }
+    }
+
+    fn merge(&mut self, other: &Trace) {
+        self.partial |= other.partial || self.identity != other.identity;
+        self.last = self.last.max(other.last);
+        for (&id, &turn) in &other.turns {
+            self.turn(id, turn);
+        }
+        for (&id, &cmd) in &other.commands {
+            self.insert(id, cmd);
+        }
+    }
+}
+
+#[derive(Serialize, Debug)]
+pub struct Session {
+    pub label: usize,
+    pub parent: Option<usize>,
+    pub depth: Option<usize>,
+    pub lineage: &'static str,
+    pub children: usize,
+    pub turns: usize,
+    pub state: &'static str,
+    pub age_seconds: Option<i64>,
+    pub commands: usize,
+    pub failures: usize,
+    pub unknown_outcomes: usize,
+    pub failure_loops: usize,
+    pub loop_warning: bool,
+    pub partial: bool,
+}
+
+impl Session {
+    pub fn recent(&self) -> bool {
+        self.age_seconds.is_some_and(|age| age <= RECENT_SECONDS)
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Index {
+    labels: HashMap<Key, usize>,
+    next: usize,
+}
+
+impl Index {
+    pub(crate) fn reconstruct<'a>(
+        &mut self,
+        traces: impl Iterator<Item = &'a Trace>,
+        now: i64,
+    ) -> Vec<Session> {
+        let mut grouped = BTreeMap::<Key, Vec<&Trace>>::new();
+        for trace in traces {
+            if let Some(identity) = trace.identity {
+                grouped.entry(identity.id).or_default().push(trace);
+            }
+        }
+        self.labels.retain(|id, _| grouped.contains_key(id));
+        let mut parents = HashMap::new();
+        let mut children = HashMap::<Key, usize>::new();
+        for (&id, traces) in &grouped {
+            self.labels.entry(id).or_insert_with(|| {
+                self.next += 1;
+                self.next
+            });
+            if let Some(parent) = traces[0].identity.and_then(|meta| meta.parent) {
+                parents.insert(id, parent);
+                *children.entry(parent).or_default() += 1;
+            }
+        }
+        let mut rows = Vec::new();
+        let mut depths = HashMap::new();
+        for (id, traces) in grouped {
+            let mut combined = Trace::default();
+            let trace = if traces.len() == 1 {
+                traces[0]
+            } else {
+                combined.identity = traces[0].identity;
+                for trace in traces {
+                    combined.merge(trace);
+                }
+                &combined
+            };
+            let (depth, lineage) = lineage(id, &parents, &self.labels, &mut depths);
+            let age_seconds = trace
+                .last
+                .map(|at| now.saturating_sub(at / 1000))
+                .filter(|age| *age >= 0);
+            let latest = trace.turns.iter().max_by_key(|(_, v)| **v);
+            let state = match latest {
+                Some((_, (_, Phase::Started)))
+                    if age_seconds.is_some_and(|age| age <= RECENT_SECONDS) =>
+                {
+                    "active"
+                }
+                Some((_, (_, Phase::Started))) => "stale",
+                Some((_, (_, Phase::Completed))) => "completed",
+                Some((_, (_, Phase::Aborted))) => "aborted",
+                None => "unknown",
+            };
+            let (failure_loops, last_loop) = loops(trace.commands.values());
+            let loop_warning = !trace.partial
+                && state == "active"
+                && last_loop.is_some_and(|(turn, at)| {
+                    latest.is_some_and(|(&id, _)| id == turn)
+                        && (0..=RECENT_SECONDS).contains(&(now - at / 1000))
+                });
+            rows.push(Session {
+                label: self.labels[&id],
+                parent: parents.get(&id).and_then(|p| self.labels.get(p)).copied(),
+                depth,
+                lineage,
+                children: children.get(&id).copied().unwrap_or_default(),
+                turns: trace.turns.len(),
+                state,
+                age_seconds,
+                commands: trace.commands.len(),
+                failures: trace
+                    .commands
+                    .values()
+                    .filter(|a| a.failed == Some(true))
+                    .count(),
+                unknown_outcomes: trace
+                    .commands
+                    .values()
+                    .filter(|a| a.failed.is_none())
+                    .count(),
+                failure_loops,
+                loop_warning,
+                partial: trace.partial,
+            });
+        }
+        rows.sort_by_key(|r| (!r.loop_warning, r.age_seconds.unwrap_or(i64::MAX), r.label));
+        rows
+    }
+}
+
+type Lineage = (Option<usize>, &'static str);
+
+// Iterative traversal avoids stack growth even for malformed, deeply nested graphs.
+fn lineage(
+    id: Key,
+    parents: &HashMap<Key, Key>,
+    labels: &HashMap<Key, usize>,
+    cache: &mut HashMap<Key, Lineage>,
+) -> Lineage {
+    let mut path = Vec::new();
+    let mut seen = HashSet::new();
+    let mut node = id;
+    let mut result = loop {
+        if let Some(&found) = cache.get(&node) {
+            break found;
+        }
+        if !labels.contains_key(&node) {
+            break (None, "missing parent");
+        }
+        if !seen.insert(node) {
+            break (None, "cycle");
+        }
+        let Some(&parent) = parents.get(&node) else {
+            break (Some(0), "root");
+        };
+        path.push(node);
+        node = parent;
+    };
+    for child in path.into_iter().rev() {
+        if let Some(depth) = result.0 {
+            result = (Some(depth + 1), if depth == 0 { "child" } else { "nested" });
+        }
+        cache.insert(child, result);
+    }
+    result
+}

@@ -1,6 +1,8 @@
 #![forbid(unsafe_code)]
 
 pub mod reader;
+mod retries;
+pub mod sessions;
 
 use serde_json::Value;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
@@ -30,18 +32,20 @@ struct Payload {
 
 // Serde accepts positional arrays for structs. Only a JSON object can
 // represent a Codex event payload.
-fn payload_object<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Payload, D::Error> {
-    struct Object;
-    impl<'de> serde::de::Visitor<'de> for Object {
-        type Value = Payload;
+fn payload_object<'de, D: serde::Deserializer<'de>, T: serde::Deserialize<'de>>(
+    input: D,
+) -> Result<T, D::Error> {
+    struct Object<T>(std::marker::PhantomData<T>);
+    impl<'de, T: serde::Deserialize<'de>> serde::de::Visitor<'de> for Object<T> {
+        type Value = T;
         fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
             f.write_str("an event payload object")
         }
-        fn visit_map<A: serde::de::MapAccess<'de>>(self, map: A) -> Result<Payload, A::Error> {
+        fn visit_map<A: serde::de::MapAccess<'de>>(self, map: A) -> Result<T, A::Error> {
             serde::Deserialize::deserialize(serde::de::value::MapAccessDeserializer::new(map))
         }
     }
-    input.deserialize_map(Object)
+    input.deserialize_map(Object(std::marker::PhantomData))
 }
 
 // Keep the account meter separate from token estimates and per-model buckets.

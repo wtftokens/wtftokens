@@ -40,6 +40,8 @@ struct Args {
 enum Command {
     /// Print the latest recorded account limits.
     Status,
+    /// List reconstructed threads, parent links and failure episodes.
+    Sessions,
     /// Follow local updates until interrupted.
     Watch {
         /// Send generic desktop warnings on macOS or Linux.
@@ -141,13 +143,18 @@ fn main() -> io::Result<()> {
     let thresholds = Thresholds::new(args.warn_at, args.critical_at, args.rapid_points)
         .map_err(|message| io::Error::new(io::ErrorKind::InvalidInput, message))?;
     let mut meter = Meter::with_thresholds(thresholds);
-    let mut reader = Reader::default();
+
     let interactive = !args.json
         && !args.plain
-        && !matches!(args.command, Some(Command::Status))
+        && !matches!(args.command, Some(Command::Status | Command::Sessions))
         && io::stdout().is_terminal()
         && io::stdin().is_terminal()
         && env::var("TERM").as_deref() != Ok("dumb");
+    let mut reader = if interactive || matches!(args.command, Some(Command::Sessions)) {
+        Reader::with_sessions()
+    } else {
+        Reader::default()
+    };
     let mut screen = interactive.then(dashboard::Screen::enter).transpose()?;
     let mut previous = None;
     let mut alerts =
@@ -157,6 +164,36 @@ fn main() -> io::Result<()> {
         reader
             .scan_with_clock(&root, &mut meter, &unix_time)
             .map_err(|_| io::Error::other("cannot read sessions directory; check --sessions"))?;
+        if matches!(args.command, Some(Command::Sessions)) {
+            let sessions = reader.sessions(unix_time());
+            let mut out = io::stdout().lock();
+            if args.json {
+                serde_json::to_writer(
+                    &mut out,
+                    &serde_json::json!({"sessions":sessions,"skipped_records":reader.skipped,"read_errors":reader.inaccessible}),
+                )?;
+                return writeln!(out);
+            }
+            writeln!(
+                out,
+                "{} threads   {} skipped records   {} read errors",
+                sessions.len(),
+                reader.skipped,
+                reader.inaccessible
+            )?;
+            for s in sessions {
+                writeln!(
+                    out,
+                    "{}   {} turns   {} commands   {} failed   {} loops",
+                    dashboard::summary(&s),
+                    s.turns,
+                    s.commands,
+                    s.failures,
+                    s.failure_loops
+                )?;
+            }
+            return Ok(());
+        }
         let report = Report {
             windows: meter.status(unix_time()),
             skipped_records: reader.skipped,
@@ -175,7 +212,7 @@ fn main() -> io::Result<()> {
         }
         let interval = Duration::from_millis(750);
         if let Some(screen) = screen.as_mut() {
-            let recent = reader.recent_writes(std::time::SystemTime::now());
+            let recent = reader.sessions(unix_time());
             if screen.show(&report, &recent, notification_failed, interval)? {
                 return Ok(());
             }

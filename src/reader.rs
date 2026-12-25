@@ -1,4 +1,7 @@
-use crate::{Meter, decode};
+use crate::{
+    Meter, decode,
+    sessions::{Index, Session, Trace},
+};
 use std::collections::HashMap;
 use std::fs::{self, File, Metadata};
 use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom};
@@ -9,13 +12,14 @@ const MAX_LINE: usize = 1024 * 1024;
 #[derive(Default)]
 pub struct Reader {
     cursors: HashMap<PathBuf, Cursor>,
-    next_label: usize,
+    index: Index,
+    track: bool,
     pub skipped: usize,
     pub inaccessible: usize,
 }
 
 struct Cursor {
-    label: usize,
+    trace: Trace,
     seen: bool,
     observed: Option<(u64, std::time::SystemTime)>,
     identity: (u64, u64),
@@ -39,27 +43,16 @@ fn identity(m: &Metadata) -> (u64, u64) {
 }
 
 impl Reader {
-    /// Anonymous, process-local file labels and write ages. Never expose paths.
-    pub fn recent_writes(&mut self, now: std::time::SystemTime) -> Vec<(usize, u64)> {
-        let mut recent = Vec::new();
-        for cursor in self.cursors.values_mut() {
-            let Some((_, modified)) = cursor.observed else {
-                continue;
-            };
-            let Ok(age) = now.duration_since(modified) else {
-                continue;
-            };
-            if age.as_secs() > 120 {
-                continue;
-            }
-            if cursor.label == 0 {
-                self.next_label += 1;
-                cursor.label = self.next_label;
-            }
-            recent.push((cursor.label, age.as_secs()));
+    pub fn with_sessions() -> Self {
+        Self {
+            track: true,
+            ..Self::default()
         }
-        recent.sort_unstable_by_key(|&(id, age)| (age, id));
-        recent
+    }
+
+    pub fn sessions(&mut self, now: i64) -> Vec<Session> {
+        self.index
+            .reconstruct(self.cursors.values().map(|cursor| &cursor.trace), now)
     }
 
     pub fn scan(&mut self, root: &Path, meter: &mut Meter, now: i64) -> io::Result<()> {
@@ -89,9 +82,13 @@ impl Reader {
             files.sort_unstable_by_key(|(_, meta)| meta.len());
             let (left, right): (Vec<_>, Vec<_>) =
                 files.into_iter().enumerate().partition(|(i, _)| i % 2 == 0);
+            let track = self.track;
             std::thread::scope(|scope| -> io::Result<()> {
                 let worker = std::thread::Builder::new().spawn_scoped(scope, move || {
-                    let mut reader = Reader::default();
+                    let mut reader = Reader {
+                        track,
+                        ..Reader::default()
+                    };
                     let mut partial = Meter::default();
                     reader.consume(right.into_iter().map(|(_, f)| f), &mut partial, clock);
                     (reader, partial)
@@ -162,7 +159,7 @@ impl Reader {
     ) -> io::Result<()> {
         let id = identity(&meta);
         let fresh = || Cursor {
-            label: 0,
+            trace: Trace::default(),
             seen: true,
             observed: None,
             identity: id,
@@ -197,6 +194,8 @@ impl Reader {
         let mut input =
             BufReader::with_capacity(remaining.min(1024 * 1024) as usize, file.take(remaining));
         let marker = memchr::memmem::Finder::new(b"token_count");
+        let event_marker = memchr::memmem::Finder::new(b"event_msg");
+        let meta_marker = memchr::memmem::Finder::new(b"session_meta");
         let mut line = Vec::new();
         loop {
             let buf = input.fill_buf()?;
@@ -229,6 +228,12 @@ impl Reader {
                     line.as_slice()
                 };
                 cursor.offset += record.len() as u64;
+                let mut invalid = false;
+                if self.track
+                    && (event_marker.find(record).is_some() || meta_marker.find(record).is_some())
+                {
+                    invalid = cursor.trace.record(record, now).is_err();
+                }
                 if marker.find(record).is_some() {
                     match decode(record) {
                         Ok(samples) => {
@@ -236,9 +241,10 @@ impl Reader {
                                 meter.ingest(sample, now);
                             }
                         }
-                        Err(_) => self.skipped += 1,
+                        Err(_) => invalid = true,
                     }
                 }
+                self.skipped += usize::from(invalid);
                 line.clear();
             }
             input.consume(n);

@@ -12,6 +12,7 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 use std::time::{Duration, Instant};
+use wtftokens::sessions::Session;
 
 pub struct Screen {
     stop: Arc<AtomicBool>,
@@ -56,7 +57,7 @@ impl Screen {
     pub fn show(
         &mut self,
         report: &Report,
-        recent: &[(usize, u64)],
+        sessions: &[Session],
         failed: bool,
         interval: Duration,
     ) -> io::Result<bool> {
@@ -67,10 +68,10 @@ impl Screen {
             }
             let (width, height) = terminal::size()?;
             let width = usize::from(width.saturating_sub(1)).min(84);
-            self.offset = self.offset.min(recent.len().saturating_sub(1));
+            self.offset = self.offset.min(sessions.len().saturating_sub(1));
             let lines = layout(
                 report,
-                recent,
+                sessions,
                 self.activity.then_some(self.offset),
                 failed,
                 width,
@@ -139,7 +140,7 @@ fn age(seconds: u64) -> String {
 
 fn layout(
     report: &Report,
-    recent: &[(usize, u64)],
+    sessions: &[Session],
     offset: Option<usize>,
     failed: bool,
     width: usize,
@@ -148,7 +149,7 @@ fn layout(
     let mut lines = vec![];
     let compact = width < 64 || height < 18;
     let title = if offset.is_some() {
-        "Recent writes"
+        "Session history"
     } else {
         "Account quota"
     };
@@ -162,18 +163,33 @@ fn layout(
         lines.push((NORMAL, String::new()));
     }
     if let Some(offset) = offset {
-        lines.push((NORMAL, "  Session files updated in the last 2m".into()));
+        let children = sessions.iter().filter(|s| s.parent.is_some()).count();
+        let nested = sessions
+            .iter()
+            .filter(|s| s.depth.is_some_and(|d| d >= 2))
+            .count();
         lines.push((
             NORMAL,
-            "  Write activity does not identify quota spend.".into(),
+            format!(
+                "  {} threads   {children} linked   {nested} nested",
+                sessions.len()
+            ),
         ));
-        if recent.is_empty() {
-            lines.push((NORMAL, "  No recent writes observed".into()));
+        if sessions.is_empty() {
+            lines.push((NORMAL, "  No session metadata".into()));
         }
-        for &(label, seconds) in recent.iter().skip(offset).take(height) {
+        for s in sessions.iter().skip(offset).take(height) {
+            lines.push((tone(s), format!("  {}", summary(s))));
+            let when = s
+                .age_seconds
+                .map(|secs| format!("{} ago", age(secs as u64)))
+                .unwrap_or_else(|| "age unknown".into());
             lines.push((
                 NORMAL,
-                format!("  Session {label:<5}    {} ago", age(seconds)),
+                format!(
+                    "    {when}   {} turns   {} commands   {} failed   {} loops",
+                    s.turns, s.commands, s.failures, s.failure_loops
+                ),
             ));
         }
     } else {
@@ -237,13 +253,32 @@ fn layout(
                 "  Check concurrent sessions before starting more work.".into(),
             ));
         }
-        lines.push((NORMAL, format!("  Recent writes   {} in 2m", recent.len())));
+        let active = sessions.iter().filter(|s| s.state == "active").count();
+        let nested = sessions
+            .iter()
+            .filter(|s| s.state == "active" && s.depth.is_some_and(|d| d >= 2))
+            .count();
+        if sessions.iter().any(|s| s.loop_warning) {
+            lines.push((
+                Color::Red,
+                "  Repeated command failures · inspect retries".into(),
+            ));
+        }
+        if sessions.is_empty() {
+            lines.push((NORMAL, "  Session activity unknown".into()));
+        } else {
+            lines.push((
+                if nested > 0 {
+                    Color::DarkYellow
+                } else {
+                    NORMAL
+                },
+                format!("  Active threads   {active}   ·   {nested} nested"),
+            ));
+        }
         if !compact {
-            for &(label, seconds) in recent.iter().take(3) {
-                lines.push((
-                    NORMAL,
-                    format!("    Session {label:<5}   {} ago", age(seconds)),
-                ));
+            for s in sessions.iter().filter(|s| s.recent()).take(3) {
+                lines.push((tone(s), format!("    {}", summary(s))));
             }
         }
     }
@@ -274,6 +309,32 @@ fn layout(
     lines
 }
 
+fn tone(s: &Session) -> Color {
+    if s.loop_warning {
+        Color::Red
+    } else if s.partial || s.depth.is_none() || s.depth.is_some_and(|d| d > 1) {
+        Color::DarkYellow
+    } else {
+        NORMAL
+    }
+}
+
+pub fn summary(s: &Session) -> String {
+    let link = match (s.parent, s.depth) {
+        (Some(parent), Some(depth)) => format!("{} of #{parent} · depth {depth}", s.lineage),
+        _ => s.lineage.to_owned(),
+    };
+    let state = if s.loop_warning {
+        "retry loop?"
+    } else {
+        s.state
+    };
+    let partial = if s.partial { " · partial" } else { "" };
+    format!(
+        "#{:<4} {state:<11} {link} · {} children{partial}",
+        s.label, s.children
+    )
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -305,7 +366,7 @@ mod tests {
         };
         assert_eq!(
             frame(131),
-            "  wtftokens   Account quota\n  Weekly    4.0% left  stale\n  5 hours    No reading\n  Recent writes   0 in 2m\n  q quit   Tab activity"
+            "  wtftokens   Account quota\n  Weekly    4.0% left  stale\n  5 hours    No reading\n  Session activity unknown\n  q quit   Tab activity"
         );
         assert!(frame(130).contains("critical"));
         assert!(frame(500).contains("Reset passed"));

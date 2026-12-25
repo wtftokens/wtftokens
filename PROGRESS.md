@@ -9,3 +9,4 @@
 - Optional desktop warnings
 - Interactive terminal
 - Local startup follow-up
+- Thread reconstruction and failure detection
