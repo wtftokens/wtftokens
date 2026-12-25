@@ -26,20 +26,34 @@ pub struct Status {
     pub warning: Option<&'static str>,
 }
 
+const HISTORY_SECONDS: i64 = 600;
+const RESET_JITTER_SECONDS: u64 = 60;
+
+impl Status {
+    pub fn stale(&self) -> bool {
+        self.age_seconds > MAX_AGE_SECONDS
+    }
+}
+const MAX_AGE_SECONDS: i64 = 120;
+
 impl Meter {
     pub fn ingest(&mut self, reading: Reading, now: i64) {
-        if reading.at > now || !matches!(reading.minutes, 300 | 10080) {
+        if reading.at > now
+            || reading.reset <= reading.at
+            || !(0.0..=100.0).contains(&reading.used)
+            || !matches!(reading.minutes, 300 | 10080)
+        {
             return;
         }
         let history = self.samples.entry(reading.minutes).or_default();
         let entry = history.entry(reading.at).or_insert(reading);
-        if reading.used > entry.used {
+        if (reading.used, reading.reset) > (entry.used, entry.reset) {
             *entry = reading;
         }
         if let Some((&latest, _)) = history.last_key_value() {
             while history
                 .first_key_value()
-                .is_some_and(|(&t, _)| t < latest - 600)
+                .is_some_and(|(&t, _)| t < latest.saturating_sub(HISTORY_SECONDS))
             {
                 history.pop_first();
             }
@@ -50,11 +64,11 @@ impl Meter {
         self.samples
             .values()
             .filter_map(|history| {
-                let reading = *history.last_key_value()?.1;
+                let reading = *history.range(..=now).next_back()?.1;
                 let mut first = reading;
-                for candidate in history.values().rev() {
+                for candidate in history.range(..=now).rev().map(|(_, r)| r) {
                     // Reset estimates can jitter by seconds even within one window.
-                    if candidate.reset.abs_diff(reading.reset) > 60
+                    if candidate.reset.abs_diff(reading.reset) > RESET_JITTER_SECONDS
                         || candidate.reset <= reading.at
                         || candidate.used > first.used
                     {
@@ -63,9 +77,9 @@ impl Meter {
                     first = *candidate;
                 }
                 let rise_points = reading.used - first.used;
-                let age_seconds = now - reading.at;
+                let age_seconds = now.saturating_sub(reading.at);
                 let expired = now >= reading.reset;
-                let warning = if expired || age_seconds > 120 {
+                let warning = if expired || age_seconds > MAX_AGE_SECONDS {
                     None
                 } else if reading.used >= 100.0 {
                     Some("limit reached")
@@ -73,7 +87,7 @@ impl Meter {
                     Some("critical")
                 } else if reading.used >= 90.0 {
                     Some("low allowance")
-                } else if reading.minutes == 10080 && rise_points >= 5.0 {
+                } else if reading.minutes == 10080 && reading.used >= first.used + 5.0 {
                     Some("rapid usage")
                 } else {
                     None

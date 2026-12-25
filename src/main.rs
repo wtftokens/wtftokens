@@ -70,7 +70,7 @@ fn display(report: &Report, json: bool) -> io::Result<()> {
         let reset = chrono::DateTime::from_timestamp(r.reset, 0)
             .map(|t| t.format("%b %d %H:%M UTC").to_string())
             .unwrap_or_else(|| "unknown".to_owned());
-        let state = if row.age_seconds > 120 {
+        let state = if row.stale() {
             "stale"
         } else {
             row.warning.unwrap_or("ok")
@@ -81,7 +81,7 @@ fn display(report: &Report, json: bool) -> io::Result<()> {
             100.0 - r.used,
             row.age_seconds
         )?;
-        if row.warning == Some("rapid usage") {
+        if row.span_seconds > 0 && !row.stale() {
             writeln!(
                 out,
                 "          +{:.1} points in {}s",
@@ -125,7 +125,16 @@ fn main() -> io::Result<()> {
             report
                 .windows
                 .iter()
-                .map(|w| (w.reading, w.expired, w.age_seconds > 120, w.warning))
+                .map(|w| {
+                    (
+                        w.reading,
+                        w.expired,
+                        w.stale(),
+                        w.warning,
+                        w.rise_points,
+                        w.span_seconds,
+                    )
+                })
                 .collect::<Vec<_>>(),
             report.skipped_records,
             report.read_errors,

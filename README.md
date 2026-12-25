@@ -23,7 +23,7 @@ Only run against session files you are authorized to read.
 
 The primary and secondary fields can change places. We identify five-hour and weekly
 meters by their window length, using account percentages recorded by Codex.
-The newest reading wins. Equal timestamps use the larger percentage. Account
+The newest reading wins. Equal timestamps use the larger percentage, then the later reset. Account
 usage can include simultaneous work on other devices.
 
 - Weekly usage rising at least five percentage points in ten minutes triggers a rapid usage warning.

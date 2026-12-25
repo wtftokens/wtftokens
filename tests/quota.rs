@@ -104,3 +104,43 @@ fn json_output_never_echoes_prompt_or_path() {
     let report: serde_json::Value = serde_json::from_str(&text).unwrap();
     assert!(report["windows"].is_array());
 }
+
+#[test]
+fn tied_resets_are_order_independent_and_clock_rollback_hides_future_data() {
+    let early = weekly(10, 45.0);
+    let late = Reading {
+        reset: 5010,
+        ..early
+    };
+    for order in [[early, late], [late, early]] {
+        let mut meter = Meter::default();
+        for sample in order {
+            meter.ingest(sample, 10);
+        }
+        assert_eq!(meter.status(10)[0].reading, late);
+        assert!(meter.status(9).is_empty());
+    }
+}
+
+#[test]
+fn malformed_bucket_cannot_impersonate_account() {
+    let line = SAMPLE.lines().next().unwrap();
+    for id in ["null", "false", "42", "{}"] {
+        assert!(
+            decode(line.replace("\"codex\"", id).as_bytes())
+                .unwrap()
+                .is_empty()
+        );
+    }
+}
+
+#[test]
+fn invalid_values_and_extreme_times_are_safe() {
+    let mut meter = Meter::default();
+    for used in [f64::NAN, -1., 101.] {
+        meter.ingest(weekly(1, used), 1);
+    }
+    assert!(meter.status(1).is_empty());
+    meter.ingest(weekly(i64::MIN, 95.), 1);
+    assert!(meter.status(i64::MAX)[0].stale());
+}

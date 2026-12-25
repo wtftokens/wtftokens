@@ -15,7 +15,7 @@ pub fn decode(line: &[u8]) -> Result<Vec<Reading>, serde_json::Error> {
     let limits = &payload["rate_limits"];
     if event["type"] != "event_msg"
         || payload["type"] != "token_count"
-        || limits["limit_id"].as_str().unwrap_or("codex") != "codex"
+        || limits.get("limit_id").is_some_and(|id| id != "codex")
     {
         return Ok(Vec::new());
     }
@@ -33,7 +33,11 @@ pub fn decode(line: &[u8]) -> Result<Vec<Reading>, serde_json::Error> {
             let minutes = u32::try_from(w["window_minutes"].as_u64()?).ok()?;
             let used = w["used_percent"].as_f64()?;
             let reset = w["resets_at"].as_i64()?;
-            (minutes > 0 && (0.0..=100.0).contains(&used) && reset > at).then_some(Reading {
+            (matches!(minutes, 300 | 10080)
+                && (0.0..=100.0).contains(&used)
+                && reset > at
+                && DateTime::from_timestamp(reset, 0).is_some())
+            .then_some(Reading {
                 at,
                 minutes,
                 used,

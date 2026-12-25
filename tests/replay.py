@@ -45,7 +45,7 @@ def samples(file):
 def report(events, now):
     windows = defaultdict(dict)
     for minutes, at, used, reset in events:
-        if at <= now and used > windows[minutes].get(at, (-1, 0))[0]:
+        if at <= now and (used, reset) > windows[minutes].get(at, (-1, 0)):
             windows[minutes][at] = used, reset
     for minutes, data in sorted(windows.items()):
         end = max(data)
@@ -62,7 +62,7 @@ def report(events, now):
                 if used >= threshold:
                     warning = label
                     break
-            if not warning and minutes == 10080 and used - base >= 5:
+            if not warning and minutes == 10080 and used >= base + 5:
                 warning = 'rapid usage'
         yield dict(reading=dict(minutes=minutes, at=end, used=used, reset=reset),
                    warning=warning, expired=now >= reset, age_seconds=now-end,
