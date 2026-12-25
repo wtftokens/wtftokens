@@ -233,3 +233,31 @@ fn replayed_history_older_than_child_is_not_counted() {
     assert_eq!((row.state, row.turns, row.commands), ("active", 1, 0));
     assert_eq!(tree.scan(132)[0].state, "stale");
 }
+
+#[test]
+fn range_scan_preserves_cross_range_loop_and_partial_tail() {
+    use std::io::{Seek, SeekFrom};
+    let mut tree = Tree::new("ranges");
+    let mut file = fs::File::create(tree.0.join("big.jsonl")).unwrap();
+    writeln!(file, "{}", meta("a", None)).unwrap();
+    writeln!(file, "{}", turn(0, "task_started")).unwrap();
+    // A sparse gap straddles the midpoint probe. Each gap represents
+    // one oversized record, regardless of how many buffers it spans.
+    let quarter = 64 * 1024 * 1024;
+    for i in 1..=3 {
+        file.seek(SeekFrom::Start(i * quarter + 4096)).unwrap();
+        writeln!(file, "\n{}", attempt(i as i64, &i.to_string(), "a", true)).unwrap();
+    }
+    file.seek(SeekFrom::Start(4 * quarter)).unwrap();
+    write!(file, "\n{}", turn(4, "task_complete")).unwrap();
+    file.flush().unwrap();
+    let s = tree.scan(5).remove(0);
+    assert_eq!((s.commands, s.failure_loops), (3, 1));
+    assert!(s.loop_warning);
+    assert_eq!(tree.1.skipped, 4);
+    writeln!(file).unwrap();
+    drop(file);
+    assert_eq!(tree.scan(6)[0].state, "completed");
+    assert_eq!(tree.1.skipped, 4);
+    assert_eq!(tree.1.inaccessible, 0);
+}

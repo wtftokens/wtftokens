@@ -24,12 +24,16 @@ memchr supplies byte and substring search on the hot scan path. It was already
 in the lockfile via serde_json. The literal token_count prefilter assumes
 ordinary Codex serialization and misses Unicode-escaped spellings.
 
-Initial histories at least 64 MiB across multiple files use one scoped worker
-alongside the calling thread. Alternating sorted file sizes spreads large
-files across both readers. Merging their bounded histories is safe because
-the combined cutoff cannot be earlier than either local cutoff. Smaller
-scans avoid thread setup. Each reader borrows complete lines directly from
-a buffer of at most 1 MiB and assembles split lines separately.
+Initial multi-file histories of at least 64 MiB spread files across two
+quota readers or four session readers. When a rollout reaches 256 MiB,
+session mode isolates the largest file so event-heavy smaller files can
+run concurrently. A large rollout with initial metadata can split at the
+first newline within 16 MiB after its midpoint. The probe skips bytes without
+materializing oversized records. Each half has the same thread identity and a
+private meter. Only a successful pair commits observations and the final
+cursor. Without a safe boundary, reading stays sequential. File appends are
+still processed incrementally. Compact Codex headers let the reader skip
+unrelated event bodies. Unknown layouts retain the marker search.
 
 Crossterm handles alternate-screen drawing, key events, terminal size and
 raw mode. The renderer compares rows to avoid repainting unchanged data.

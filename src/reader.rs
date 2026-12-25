@@ -7,6 +7,8 @@ use std::fs::{self, File, Metadata};
 use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
+const PROBE_LIMIT: u64 = 16 * 1024 * 1024;
+const LARGE_ROLLOUT: u64 = 256 * 1024 * 1024;
 const MAX_LINE: usize = 1024 * 1024;
 
 #[derive(Default)]
@@ -18,6 +20,7 @@ pub struct Reader {
     pub inaccessible: usize,
 }
 
+#[derive(Default)]
 struct Cursor {
     trace: Trace,
     seen: bool,
@@ -87,27 +90,44 @@ impl Reader {
             && files.iter().map(|(_, m)| u128::from(m.len())).sum::<u128>() >= 64 * 1024 * 1024
         {
             files.sort_unstable_by_key(|(_, meta)| meta.len());
-            let (left, right): (Vec<_>, Vec<_>) =
-                files.into_iter().enumerate().partition(|(i, _)| i % 2 == 0);
             let track = self.track;
+            // The biggest rollout can dominate the tree by bytes while small
+            // files dominate the number of events. Process both concurrently.
+            let mut main = Vec::new();
+            if track && files.last().is_some_and(|(_, m)| m.len() >= LARGE_ROLLOUT) {
+                main.extend(files.pop());
+            }
+            let mut groups = vec![Vec::new(); if track { 4 } else { 2 }];
+            let group_count = groups.len();
+            for (index, file) in files.into_iter().rev().enumerate() {
+                groups[index % group_count].push(file);
+            }
+            if main.is_empty() {
+                main = std::mem::take(&mut groups[0]);
+            }
             std::thread::scope(|scope| -> io::Result<()> {
-                let worker = std::thread::Builder::new().spawn_scoped(scope, move || {
-                    let mut reader = Reader {
-                        track,
-                        ..Reader::default()
-                    };
-                    let mut partial = Meter::default();
-                    reader.consume(right.into_iter().map(|(_, f)| f), &mut partial, clock);
-                    (reader, partial)
-                })?;
-                self.consume(left.into_iter().map(|(_, f)| f), meter, clock);
-                let (reader, partial) = worker
-                    .join()
-                    .map_err(|_| io::Error::other("scan worker failed"))?;
-                self.cursors.extend(reader.cursors);
-                self.skipped += reader.skipped;
-                self.inaccessible += reader.inaccessible;
-                meter.merge(partial);
+                let mut workers = Vec::new();
+                for group in groups.into_iter().filter(|g| !g.is_empty()) {
+                    workers.push(std::thread::Builder::new().spawn_scoped(scope, move || {
+                        let mut reader = Reader {
+                            track,
+                            ..Reader::default()
+                        };
+                        let mut partial = Meter::default();
+                        reader.consume(group, &mut partial, clock);
+                        (reader, partial)
+                    })?);
+                }
+                self.consume(main, meter, clock);
+                for worker in workers {
+                    let (reader, partial) = worker
+                        .join()
+                        .map_err(|_| io::Error::other("scan worker failed"))?;
+                    self.cursors.extend(reader.cursors);
+                    self.skipped += reader.skipped;
+                    self.inaccessible += reader.inaccessible;
+                    meter.merge(partial);
+                }
                 Ok(())
             })?;
         } else {
@@ -194,10 +214,107 @@ impl Reader {
         // Freeze the byte budget before sampling time so concurrent appends
         // cannot starve other files or get rejected as future readings.
         let now = clock();
-        let mut file = file;
-        file.seek(SeekFrom::Start(cursor.offset))?;
-        // Amortize reads over many records during the initial history scan.
         let remaining = meta.len() - cursor.offset;
+        let mut scan = Scan {
+            meter,
+            track: self.track,
+            now,
+            skipped: &mut self.skipped,
+        };
+        if cursor.offset == 0 && self.track && remaining >= LARGE_ROLLOUT {
+            scan.large_file(path, file, remaining, cursor)?;
+        } else {
+            scan.read(file, meta.len(), cursor)?;
+        }
+        cursor.observed = stamp;
+        Ok(())
+    }
+}
+
+struct Scan<'a> {
+    meter: &'a mut Meter,
+    skipped: &'a mut usize,
+    track: bool,
+    now: i64,
+}
+
+impl Scan<'_> {
+    // Seed every range with the same first metadata record. Fall back to the
+    // serial path for unusual ordering or if a probe finds no nearby newline.
+    fn large_file(
+        &mut self,
+        path: &Path,
+        mut file: File,
+        len: u64,
+        cursor: &mut Cursor,
+    ) -> io::Result<()> {
+        let mut line = Vec::new();
+        let mut probe = BufReader::with_capacity(256 * 1024, &mut file);
+        let mut seed = Trace::default();
+        probe
+            .by_ref()
+            .take(MAX_LINE as u64)
+            .read_until(b'\n', &mut line)?;
+        if !line.ends_with(b"\n") || seed.record(&line, self.now).is_err() || !seed.identified() {
+            return self.read(file, len, cursor);
+        }
+        let middle = len / 2;
+        probe.seek(SeekFrom::Start(middle))?;
+        let skipped = probe.by_ref().take(PROBE_LIMIT).skip_until(b'\n')? as u64;
+        let split = middle + skipped;
+        if skipped == 0 || skipped == PROBE_LIMIT || split >= len {
+            return self.read(file, len, cursor);
+        }
+        let second = File::open(path)?;
+        if identity(&second.metadata()?) != cursor.identity {
+            return Err(io::Error::other("file changed during scan"));
+        }
+        let now = self.now;
+        let read_part = |input, start, end| -> io::Result<_> {
+            let mut part = Cursor {
+                offset: start,
+                trace: seed.seed(),
+                ..Cursor::default()
+            };
+            let mut meter = Meter::default();
+            let mut skipped = 0;
+            Scan {
+                meter: &mut meter,
+                skipped: &mut skipped,
+                track: true,
+                now,
+            }
+            .read(input, end, &mut part)?;
+            Ok((part, meter, skipped))
+        };
+        let (first, last) = std::thread::scope(|scope| -> io::Result<_> {
+            let worker = std::thread::Builder::new()
+                .spawn_scoped(scope, || read_part(second, split, len))?;
+            let first = read_part(file, 0, split)?;
+            let last = worker
+                .join()
+                .map_err(|_| io::Error::other("scan worker failed"))??;
+            Ok((first, last))
+        })?;
+        if first.0.offset != split || first.0.discarding {
+            return Err(io::Error::other("record boundary changed"));
+        }
+        // Commit only after both reads succeed. Preserve the suffix cursor
+        // so an incomplete final line resumes on the next poll.
+        for (part, meter, skipped) in [first, last] {
+            seed.merge(&part.trace);
+            cursor.offset = part.offset;
+            cursor.discarding = part.discarding;
+            self.meter.merge(meter);
+            *self.skipped += skipped;
+        }
+        cursor.trace = seed;
+        Ok(())
+    }
+
+    fn read(&mut self, mut file: File, end: u64, cursor: &mut Cursor) -> io::Result<()> {
+        file.seek(SeekFrom::Start(cursor.offset))?;
+        let remaining = end - cursor.offset;
         let mut input =
             BufReader::with_capacity(remaining.min(1024 * 1024) as usize, file.take(remaining));
         let marker = memchr::memmem::Finder::new(b"token_count");
@@ -210,7 +327,7 @@ impl Reader {
                 if input.get_ref().limit() != 0 {
                     return Err(io::ErrorKind::UnexpectedEof.into());
                 }
-                cursor.observed = stamp;
+
                 // Leave partial records uncommitted until their newline arrives.
                 return Ok(());
             }
@@ -218,7 +335,7 @@ impl Reader {
             let n = newline.map_or(buf.len(), |i| i + 1);
             if !cursor.discarding && line.len() + n > MAX_LINE {
                 cursor.discarding = true;
-                self.skipped += 1;
+                *self.skipped += 1;
                 cursor.offset += line.len() as u64;
                 line.clear();
             }
@@ -236,25 +353,52 @@ impl Reader {
                 };
                 cursor.offset += record.len() as u64;
                 let mut invalid = false;
+                let kind = compact_type(record);
                 if self.track
-                    && (event_marker.find(record).is_some() || meta_marker.find(record).is_some())
+                    && match kind {
+                        Some(b"event_msg" | b"session_meta") => true,
+                        Some(_) => false,
+                        None => {
+                            event_marker.find(record).is_some()
+                                || meta_marker.find(record).is_some()
+                        }
+                    }
                 {
-                    invalid = cursor.trace.record(record, now).is_err();
+                    invalid = cursor.trace.record(record, self.now).is_err();
                 }
-                if marker.find(record).is_some() {
+                if matches!(kind, None | Some(b"event_msg")) && marker.find(record).is_some() {
                     match decode(record) {
                         Ok(samples) => {
                             for sample in samples {
-                                meter.ingest(sample, now);
+                                self.meter.ingest(sample, self.now);
                             }
                         }
                         Err(_) => invalid = true,
                     }
                 }
-                self.skipped += usize::from(invalid);
+                *self.skipped += usize::from(invalid);
                 line.clear();
             }
             input.consume(n);
         }
     }
+}
+
+// Recognize only the compact top-level prefix Codex writes. Unknown layouts
+// use the full marker search. Never classify an event by its message body.
+fn compact_type(record: &[u8]) -> Option<&[u8]> {
+    let rest = record.strip_prefix(br#"{"timestamp":""#)?;
+    let end = memchr::memchr2(b'"', b'\\', rest)?;
+    let mut rest = rest[end..].strip_prefix(b"\"")?;
+    if let Some(number) = rest.strip_prefix(br#","ordinal":"#) {
+        let digits = number.iter().take_while(|v| v.is_ascii_digit()).count();
+        if digits == 0 {
+            return None;
+        }
+        rest = &number[digits..];
+    }
+    let kind = rest.strip_prefix(br#","type":""#)?;
+    let end = memchr::memchr2(b'"', b'\\', kind)?;
+    kind[end..].strip_prefix(br#"","payload":{"#)?;
+    Some(&kind[..end])
 }

@@ -11,3 +11,4 @@
 - Local startup follow-up
 - Thread reconstruction and failure detection
 - Tree navigation and verification
+- Startup optimization

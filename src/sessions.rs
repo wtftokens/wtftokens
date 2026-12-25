@@ -202,7 +202,14 @@ impl Trace {
         }
     }
 
-    fn merge(&mut self, other: &Trace) {
+    pub(crate) fn seed(&self) -> Self {
+        Self {
+            identity: self.identity,
+            ..Self::default()
+        }
+    }
+
+    pub(crate) fn merge(&mut self, other: &Trace) {
         self.partial |= other.partial || self.identity != other.identity;
         self.last = self.last.max(other.last);
         for (&id, &turn) in &other.turns {
