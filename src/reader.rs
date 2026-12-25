@@ -17,6 +17,7 @@ pub struct Reader {
     index: Index,
     track: bool,
     pub skipped: usize,
+    pub oversized: usize,
     pub inaccessible: usize,
 }
 
@@ -125,6 +126,7 @@ impl Reader {
                         .map_err(|_| io::Error::other("scan worker failed"))?;
                     self.cursors.extend(reader.cursors);
                     self.skipped += reader.skipped;
+                    self.oversized += reader.oversized;
                     self.inaccessible += reader.inaccessible;
                     meter.merge(partial);
                 }
@@ -220,6 +222,7 @@ impl Reader {
             track: self.track,
             now,
             skipped: &mut self.skipped,
+            oversized: &mut self.oversized,
         };
         if cursor.offset == 0 && self.track && remaining >= LARGE_ROLLOUT {
             scan.large_file(path, file, remaining, cursor)?;
@@ -234,6 +237,7 @@ impl Reader {
 struct Scan<'a> {
     meter: &'a mut Meter,
     skipped: &'a mut usize,
+    oversized: &'a mut usize,
     track: bool,
     now: i64,
 }
@@ -278,14 +282,16 @@ impl Scan<'_> {
             };
             let mut meter = Meter::default();
             let mut skipped = 0;
+            let mut oversized = 0;
             Scan {
                 meter: &mut meter,
                 skipped: &mut skipped,
+                oversized: &mut oversized,
                 track: true,
                 now,
             }
             .read(input, end, &mut part)?;
-            Ok((part, meter, skipped))
+            Ok((part, meter, skipped, oversized))
         };
         let (first, last) = std::thread::scope(|scope| -> io::Result<_> {
             let worker = std::thread::Builder::new()
@@ -301,12 +307,13 @@ impl Scan<'_> {
         }
         // Commit only after both reads succeed. Preserve the suffix cursor
         // so an incomplete final line resumes on the next poll.
-        for (part, meter, skipped) in [first, last] {
+        for (part, meter, skipped, oversized) in [first, last] {
             seed.merge(&part.trace);
             cursor.offset = part.offset;
             cursor.discarding = part.discarding;
             self.meter.merge(meter);
             *self.skipped += skipped;
+            *self.oversized += oversized;
         }
         cursor.trace = seed;
         Ok(())
@@ -336,6 +343,7 @@ impl Scan<'_> {
             if !cursor.discarding && line.len() + n > MAX_LINE {
                 cursor.discarding = true;
                 *self.skipped += 1;
+                *self.oversized += 1;
                 cursor.offset += line.len() as u64;
                 line.clear();
             }

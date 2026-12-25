@@ -18,6 +18,7 @@ pub struct Screen {
     stop: Arc<AtomicBool>,
     color: bool,
     activity: bool,
+    diagnostics: bool,
     tree: bool,
     offset: usize,
     previous: Vec<Line>,
@@ -47,6 +48,7 @@ impl Screen {
             stop,
             color: std::env::var_os("NO_COLOR").is_none(),
             activity: false,
+            diagnostics: false,
             tree: false,
             offset: 0,
             previous: Vec::new(),
@@ -73,14 +75,18 @@ impl Screen {
             self.offset = self.offset.min(sessions.len().saturating_sub(1));
             let page = usize::from(height.saturating_sub(7)).max(1);
             let page = if width >= 78 { page } else { (page / 2).max(1) };
-            let lines = layout(
-                report,
-                sessions,
-                self.activity.then_some((self.offset, self.tree)),
-                failed,
-                width,
-                height.into(),
-            );
+            let lines = if self.diagnostics {
+                diagnostics(report, failed, width, height.into())
+            } else {
+                layout(
+                    report,
+                    sessions,
+                    self.activity.then_some((self.offset, self.tree)),
+                    failed,
+                    width,
+                    height.into(),
+                )
+            };
             let mut out = io::stdout().lock();
             if self.size != (usize::from(cols), height) {
                 queue!(out, Clear(ClearType::All))?;
@@ -120,10 +126,13 @@ impl Screen {
                 && key.kind == KeyEventKind::Press
             {
                 match key.code {
+                    KeyCode::Char('d') => self.diagnostics = !self.diagnostics,
+                    KeyCode::Esc | KeyCode::Tab if self.diagnostics => self.diagnostics = false,
                     KeyCode::Char('q') | KeyCode::Esc => return Ok(true),
                     KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                         return Ok(true);
                     }
+                    _ if self.diagnostics => {}
                     KeyCode::Tab | KeyCode::Left | KeyCode::Right => self.activity = !self.activity,
                     KeyCode::Char('t') if self.activity => {
                         self.tree = !self.tree;
@@ -189,23 +198,16 @@ fn layout(
     if failed {
         footer.push((Color::DarkYellow, "  Desktop notification failed".into()));
     }
-    if report.unidentified > 0 || report.skipped_records > 0 || report.read_errors > 0 {
-        let mut gaps = Vec::new();
-        if report.read_errors > 0 {
-            gaps.push(format!("{} read errors", report.read_errors));
-        }
-        if report.unidentified > 0 {
-            gaps.push(format!("{} without metadata", report.unidentified));
-        }
-        if report.skipped_records > 0 {
-            gaps.push(format!("{} skipped", report.skipped_records));
-        }
-        footer.push((Color::DarkYellow, format!("  {}", gaps.join("   ·   "))));
+    if report.read_errors > 0 {
+        footer.push((
+            Color::DarkYellow,
+            "  Incomplete scan · d diagnostics".into(),
+        ));
     }
     let keys = match activity {
         Some((_, true)) => "q quit   Tab quota   t recent   ↑↓ scroll",
         Some(_) => "q quit   Tab quota   t tree   ↑↓ scroll",
-        None => "q quit   Tab activity",
+        None => "q quit   Tab activity   d diagnostics",
     };
     let mut hint = String::new();
     if let Some((offset, tree)) = activity {
@@ -431,47 +433,70 @@ fn overview(lines: &mut Vec<Line>, sessions: &[Session], width: usize, compact: 
         lines.push((NORMAL, "  Session activity unknown".into()));
         return;
     }
-    let active = sessions.iter().filter(|s| s.state == "active").count();
+    let active = sessions.iter().filter_map(|s| s.running_seconds);
+    let count = active.clone().count();
     if !compact && lines.last().is_some_and(|(_, text)| !text.is_empty()) {
         lines.push((NORMAL, String::new()));
     }
+    let last = sessions.iter().filter_map(|s| s.age_seconds).min();
+    let (label, value) = if let Some(seconds) = active.max() {
+        (
+            if count > 1 {
+                "Longest running"
+            } else {
+                "Running time"
+            },
+            age(seconds as u64),
+        )
+    } else if let Some(seconds) = last {
+        ("Last activity", format!("{} ago", age(seconds as u64)))
+    } else {
+        lines.push((NORMAL, "  Session activity unknown".into()));
+        return;
+    };
     lines.push((
         ACCENT,
-        paired(width, "Activity", &format!("{active} active")),
+        paired(width, "Activity", &format!("{count} active")),
     ));
-    if compact {
-        if let Some(s) = sessions.iter().find(|s| s.loop_warning) {
+    lines.push((NORMAL, paired(width, label, &value)));
+    if sessions.iter().any(|s| s.loop_warning) {
+        lines.push((Color::Red, "  Repeated failures · Tab to inspect".into()));
+    }
+}
+
+fn diagnostics(report: &Report, failed: bool, width: usize, height: usize) -> Vec<Line> {
+    let mut lines = vec![(ACCENT, "  wtftokens   Diagnostics".into())];
+    if height >= 12 {
+        lines.push((NORMAL, String::new()));
+    }
+    for (name, value) in [
+        ("Records skipped", report.skipped_records),
+        ("  Over 1 MiB", report.oversized),
+        (
+            "  Could not parse",
+            report.skipped_records.saturating_sub(report.oversized),
+        ),
+        ("Files without metadata", report.unidentified),
+        ("Read errors", report.read_errors),
+    ] {
+        lines.push((NORMAL, paired(width, name, &value.to_string())));
+    }
+    if height >= 10 {
+        lines.push((NORMAL, String::new()));
+        lines.push((NORMAL, "  Skips since launch, not token usage.".into()));
+        if width >= 64 {
             lines.push((
-                Color::Red,
-                format!("  #{}   Inspect repeated failures", s.label),
+                NORMAL,
+                "  Large records are skipped to limit memory use.".into(),
             ));
-        }
-    } else {
-        let mut visible = 0;
-        for s in sessions.iter().filter(|s| s.recent()).take(3) {
-            let elapsed = age(s.age_seconds.unwrap_or_default() as u64);
-            lines.push((
-                if s.loop_warning { Color::Red } else { NORMAL },
-                paired(
-                    width,
-                    &format!(
-                        "#{:<4} {}",
-                        s.label,
-                        if s.loop_warning {
-                            "Inspect repeated failures"
-                        } else {
-                            s.state
-                        }
-                    ),
-                    &format!("{elapsed} ago"),
-                ),
-            ));
-            visible += 1;
-        }
-        if visible == 0 {
-            lines.push((NORMAL, "  No thread events in the last 2 minutes".into()));
         }
     }
+    if failed {
+        lines.push((Color::DarkYellow, "  Desktop notification failed".into()));
+    }
+    lines.resize(height.saturating_sub(1), (NORMAL, String::new()));
+    lines.push((ACCENT, "  d back   q quit".into()));
+    lines
 }
 
 // Start with roots and unresolved threads. Only resolved edges are followed,
@@ -546,6 +571,7 @@ mod tests {
                 windows: meter.status(now),
                 read_errors: 0,
                 unidentified: 0,
+                oversized: 0,
                 skipped_records: 0,
             };
             layout(&report, &[], None, false, 39, 8)
@@ -556,7 +582,7 @@ mod tests {
         };
         assert_eq!(
             frame(131),
-            "  wtftokens   Account quota\n  Weekly    4.0% left  stale\n  5 hours    No reading\n  Session activity unknown\n  q quit   Tab activity"
+            "  wtftokens   Account quota\n  Weekly    4.0% left  stale\n  5 hours    No reading\n  Session activity unknown\n  q quit   Tab activity   d diagnostics"
         );
         assert!(frame(130).contains("critical"));
         assert!(frame(500).contains("Reset passed"));
@@ -581,12 +607,19 @@ mod tests {
             skipped_records: 4,
             read_errors: 0,
             unidentified: 0,
+            oversized: 0,
         };
         for width in [64, 79, 96] {
             let frame = layout(&report, &[], None, false, width, 24);
             assert_eq!(frame.len(), 24);
             assert!(frame[23].1.contains("Tab activity"));
-            assert!(frame[22].1.contains("4 skipped"));
+            assert!(!frame.iter().any(|(_, line)| line.contains("skipped")));
+            let details = diagnostics(&report, false, width, 24);
+            assert!(
+                details
+                    .iter()
+                    .any(|(_, line)| line.contains("Records skipped") && line.ends_with('4'))
+            );
             assert!(frame.iter().all(|(_, line)| line.chars().count() <= width));
             assert!(frame[4].1.ends_with("UTC"));
             assert_eq!(frame[4].1, frame[8].1);

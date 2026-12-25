@@ -57,6 +57,8 @@ struct Report {
     read_errors: usize,
     #[serde(skip)]
     unidentified: usize,
+    #[serde(skip)]
+    oversized: usize,
 }
 
 fn sessions_dir() -> Option<PathBuf> {
@@ -170,6 +172,7 @@ fn main() -> io::Result<()> {
             return list_sessions(&mut reader, args.json);
         }
         let report = Report {
+            oversized: reader.oversized,
             windows: meter.status(unix_time()),
             skipped_records: reader.skipped,
             read_errors: reader.inaccessible,

@@ -231,6 +231,7 @@ pub struct Session {
     pub turns: usize,
     pub state: &'static str,
     pub age_seconds: Option<i64>,
+    pub running_seconds: Option<i64>,
     pub commands: usize,
     pub failures: usize,
     pub unknown_outcomes: usize,
@@ -335,6 +336,12 @@ impl Index {
                 turns: trace.turns.len(),
                 state,
                 age_seconds,
+                running_seconds: match latest {
+                    Some((_, (start, Phase::Started))) if state == "active" => {
+                        Some(now.saturating_sub(start / 1000))
+                    }
+                    _ => None,
+                },
                 commands: trace.commands.len(),
                 failures: trace
                     .commands

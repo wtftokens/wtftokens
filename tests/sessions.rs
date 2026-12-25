@@ -119,6 +119,7 @@ fn deduplicates_replay_filters_foreign_history_and_clears_warning() {
     );
     let active = tree.scan(7).remove(0);
     assert!(active.loop_warning);
+    assert_eq!(active.running_seconds, Some(6));
     assert_eq!((active.failure_loops, active.failures), (1, 4));
     assert!(!tree.scan(127)[0].loop_warning);
     let output = Command::new(env!("CARGO_BIN_EXE_wtftokens"))
@@ -255,9 +256,11 @@ fn range_scan_preserves_cross_range_loop_and_partial_tail() {
     assert_eq!((s.commands, s.failure_loops), (3, 1));
     assert!(s.loop_warning);
     assert_eq!(tree.1.skipped, 4);
+    assert_eq!(tree.1.oversized, 4);
     writeln!(file).unwrap();
     drop(file);
     assert_eq!(tree.scan(6)[0].state, "completed");
     assert_eq!(tree.1.skipped, 4);
+    assert_eq!(tree.1.oversized, 4);
     assert_eq!(tree.1.inaccessible, 0);
 }

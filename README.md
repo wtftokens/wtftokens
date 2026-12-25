@@ -27,6 +27,9 @@ turns, commands, failures, loops and time since the latest event. Tab switches
 between quota and activity, arrows or j/k scroll activity, q or Ctrl-C exits.
 Press t in activity to group sessions into a tree. Page Up, Page Down and
 Home navigate longer histories. Session numbers last for this process only.
+The quota screen shows elapsed time for the longest active turn, or time
+since the last event when idle. Press d to inspect skipped records and
+read errors in Diagnostics. Press d again to return.
 
 Use status for a single reading, watch --plain for a text stream or --json
 for automation. Redirected output stays plain. NO_COLOR disables dashboard

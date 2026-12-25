@@ -42,15 +42,25 @@ def check(root, interrupt):
             try:
                 frame = until(master, b"Tab activity")
                 assert all(word not in frame for word in (b"root", b"child", b"depth", b"nested"))
-                assert (b"completed" if interrupt else b"Inspect repeated failures") in frame
+                assert b"#" not in frame and b"skipped" not in frame
+                assert (b"Last activity" if interrupt else b"Running time") in frame
+                assert (b"0 active" if interrupt else b"1 active") in frame
+                if not interrupt:
+                    assert b"Repeated failures" in frame
                 assert b"Reset in" in frame and b"UTC" in frame
                 assert b"Weekly" in frame and b"low allowance" in frame and b"5 hours" in frame
                 assert not re.search(rb"\x1b\[[0-9;]*m", frame)
                 if not interrupt:
                     print(re.sub(rb"\x1b\[[0-9;?]*[a-zA-Z]", b"\n", frame).decode().replace("\n\n", "\n").strip())
+                os.write(master, b"d")
+                details = until(master, b"d back")
+                assert b"Records skipped" in details and b"Over 1 MiB" in details
+                os.write(master, b"d")
+                until(master, b"Tab activity")
                 os.write(master, b"\t")
                 frame = until(master, "1–3 of 3".encode())
                 assert all(key in frame for key in (b"THREAD", b"STATE", b"FAILED", b"AGE", b"t tree"))
+                assert b"#" in frame
                 assert b"3 threads" in frame and b"1 nested" in frame
                 os.write(master, b"t")
                 tree = until(master, b"t recent")
@@ -65,6 +75,7 @@ def check(root, interrupt):
                 os.kill(process.pid, signal.SIGWINCH)
                 os.write(master, b"\t")
                 frame = until(master, b"Tab activity")
+                assert b"Last activity" in frame and b"#" not in frame
                 assert b"Weekly" in frame and "━".encode() not in frame
                 if interrupt:
                     process.terminate()

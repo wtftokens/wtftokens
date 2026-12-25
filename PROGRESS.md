@@ -14,3 +14,4 @@
 - Startup optimization
 - Dashboard refinement
 - Quota overview
+- Activity summary and diagnostics
