@@ -326,6 +326,7 @@ impl Scan<'_> {
             BufReader::with_capacity(remaining.min(1024 * 1024) as usize, file.take(remaining));
         let marker = memchr::memmem::Finder::new(b"token_count");
         let event_marker = memchr::memmem::Finder::new(b"event_msg");
+        let usage_marker = memchr::memmem::Finder::new(b"token_usage_record");
         let meta_marker = memchr::memmem::Finder::new(b"session_meta");
         let mut line = Vec::new();
         loop {
@@ -364,11 +365,12 @@ impl Scan<'_> {
                 let kind = compact_type(record);
                 if self.track
                     && match kind {
-                        Some(b"event_msg" | b"session_meta") => true,
+                        Some(b"event_msg" | b"session_meta" | b"token_usage_record") => true,
                         Some(_) => false,
                         None => {
                             event_marker.find(record).is_some()
                                 || meta_marker.find(record).is_some()
+                                || usage_marker.find(record).is_some()
                         }
                     }
                 {

@@ -22,3 +22,8 @@ Session analysis compares thread, turn and command identifiers and command
 arguments plus working directory using process-randomized in-memory hashes.
 The hashes never appear in output. The CLI exposes temporary numbers,
 relationships, timing, states and counts. These can reveal work patterns.
+
+For live usage warnings the monitor compares process-local hashes of response
+IDs and model names and keeps numeric token counts and timestamps in memory.
+Session JSON can reveal recent usage volumes. No prompts, model names or
+provider response IDs appear in these diagnostics.

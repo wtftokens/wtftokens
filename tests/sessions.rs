@@ -264,3 +264,137 @@ fn range_scan_preserves_cross_range_loop_and_partial_tail() {
     assert_eq!(tree.1.oversized, 4);
     assert_eq!(tree.1.inaccessible, 0);
 }
+
+fn usage(index: i64, cached: u32) -> Value {
+    json!({"type":"token_usage_record","timestamp":time(index*12),
+        "payload":{"thread_id":"secret-thread","turn_id":"shared-turn","model":"secret-model",
+        "response_id":format!("secret-response-{index}"),
+        "usage":{"input_tokens":10000,"cached_input_tokens":cached,"output_tokens":500},
+        "thread_token_usage":{"input_tokens":9000000}}})
+}
+
+fn started(name: &str) -> Tree {
+    let tree = Tree::new(name);
+    tree.append(
+        "u.jsonl",
+        &[meta("secret-thread", None), turn(0, "task_started")],
+    );
+    tree
+}
+
+#[test]
+fn runaway_needs_sustained_work_and_clears_on_completion_or_inactivity() {
+    let mut tree = started("burn");
+    for i in (1..=11).rev() {
+        tree.append("u.jsonl", &[usage(i, 0), usage(i, 0)]);
+    }
+    let mut foreign = usage(12, 0);
+    foreign["payload"]["thread_id"] = json!("other");
+    tree.append("u.jsonl", &[foreign]);
+    assert_eq!(tree.scan(144)[0].warning(), None);
+    tree.append("u.jsonl", &[usage(12, 0)]);
+    let active = tree.scan(145).remove(0);
+    let details = active.usage.as_ref().unwrap();
+    assert_eq!(
+        (details.responses, details.uncached_input, details.output),
+        (12, 120000, 6000)
+    );
+    assert!(details.possible_runaway);
+    assert!(active.warning().is_some());
+    assert!(!serde_json::to_string(&active).unwrap().contains("secret"));
+    assert!(tree.scan(206)[0].warning().is_none());
+    tree.append("u.jsonl", &[turn(150, "task_complete")]);
+    assert!(tree.scan(207)[0].warning().is_none());
+}
+
+#[test]
+fn one_large_prompt_and_healthy_cache_do_not_trigger() {
+    let mut tree = started("spike");
+    for i in 1..=16 {
+        tree.append("u.jsonl", &[usage(i, 9800)]);
+    }
+    let mut large = usage(17, 0);
+    large["payload"]["usage"]["input_tokens"] = json!(250000);
+    tree.append("u.jsonl", &[large]);
+    let row = tree.scan(205).remove(0);
+    assert!(row.usage.is_some());
+    assert!(row.warning().is_none());
+}
+
+#[test]
+fn cache_loss_requires_baseline_multiple_misses_and_recovers() {
+    let mut tree = started("cache");
+    for i in 1..=7 {
+        tree.append("u.jsonl", &[usage(i, if i <= 5 { 9000 } else { 1000 })]);
+    }
+    assert!(tree.scan(85)[0].warning().is_none());
+    tree.append("u.jsonl", &[usage(8, 1000)]);
+    assert!(tree.scan(97)[0].usage.as_ref().unwrap().cache_drop);
+    tree.append("u.jsonl", &[usage(9, 1000)]);
+    assert!(tree.scan(109)[0].warning().is_some());
+    tree.append("u.jsonl", &[usage(10, 9500)]);
+    assert!(tree.scan(121)[0].warning().is_none());
+}
+
+#[test]
+fn cache_comparisons_do_not_bridge_gaps_or_changed_models() {
+    for reason in [
+        "model",
+        "missing",
+        "invalid",
+        "turn",
+        "conflict",
+        "tiny",
+        "timestamp",
+    ] {
+        let mut tree = started(reason);
+        for i in 1..=8 {
+            let mut record = usage(i, if i <= 5 { 9500 } else { 0 });
+            if i == 6 {
+                match reason {
+                    "model" => record["payload"]["model"] = json!("different"),
+                    "missing" => record["payload"]["usage"]["cached_input_tokens"] = Value::Null,
+                    "invalid" => record["payload"]["usage"]["cached_input_tokens"] = json!(10001),
+                    "turn" => record["payload"]["turn_id"] = json!("different"),
+                    "conflict" => tree.append("u.jsonl", &[usage(i, 8000)]),
+                    "tiny" => record["payload"]["usage"]["input_tokens"] = json!(30),
+                    "timestamp" => record["timestamp"] = json!(time(60)),
+                    _ => unreachable!(),
+                }
+            }
+            tree.append("u.jsonl", &[record]);
+        }
+        assert!(tree.scan(97)[0].warning().is_none(), "{reason}");
+    }
+}
+
+#[test]
+fn snapshots_never_substitute_for_response_evidence() {
+    let mut tree = started("snapshots");
+    for i in 1..=15 {
+        let mut event = turn(i * 10, "token_count");
+        event["payload"]["info"] = json!({"last_token_usage":{
+            "input_tokens":200000,"cached_input_tokens":0,"output_tokens":10000}});
+        tree.append("u.jsonl", &[event]);
+    }
+    tree.append("u.jsonl", &[attempt(150, "ok", "secret-thread", false)]);
+    let s = tree.scan(151).remove(0);
+    assert_eq!(s.state, "active");
+    assert!(s.usage.is_none() && s.warning().is_none());
+}
+
+#[test]
+fn runaway_clears_after_low_cost_responses_even_while_active() {
+    let mut tree = started("slowdown");
+    for i in 1..=12 {
+        tree.append("u.jsonl", &[usage(i, 0)]);
+    }
+    assert_eq!(
+        tree.scan(145)[0].warning(),
+        Some(wtftokens::sessions::Warning::Runaway)
+    );
+    tree.append("u.jsonl", &[usage(13, 9900), usage(14, 9900)]);
+    let row = tree.scan(169).remove(0);
+    assert_eq!(row.state, "active");
+    assert!(row.warning().is_none());
+}

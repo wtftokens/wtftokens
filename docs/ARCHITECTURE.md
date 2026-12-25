@@ -74,3 +74,38 @@ as one episode. Its inputs contain only process-local keys, times and outcomes.
 The independent reference in tests/session_replay.py compares aggregate
 per-thread tuples for the observed Codex schema. Run it with a release binary
 path and a trusted sessions directory. Concurrent writes can change totals.
+
+## Per-response warnings
+
+Only token_usage_record with a matching thread, turn, model, response ID
+and valid input, cached input and output counts contributes. Account snapshots
+and cumulative turn/thread counters are excluded. The process hashes IDs
+and model names for comparison. Response maps merge across file ranges and
+copied sessions. Exact duplicates count once. Conflicting duplicates and
+incomplete usage break continuity. Beyond 8,192 responses per trace or merged
+thread, usage warnings are disabled for that history.
+
+The detector sorts samples from the active turn in the last five minutes.
+It uses the latest continuous model segment, breaking at gaps over two
+minutes. Tied timestamps in the segment suppress detection. Only complete
+traces with a response in the last minute can warn. Cached tokens are
+subtracted from input, and reasoning is never added on top of output.
+
+The initial heuristics are conservative engineering choices.
+
+- Possible runaway requires at least 12 responses spanning two minutes,
+  and 100,000 uncached input plus output tokens after removing the single
+  largest response. At least six responses, including two of the latest
+  three, must each contribute at least 4,096 such tokens.
+- Cache degradation requires five consecutive responses with at least 80%
+  cached input followed by at least three at or below 50%. Each needs at
+  least 4,096 input tokens. The latest three must have at least 16,384
+  uncached input tokens combined. A recovery breaks the low-hit streak.
+
+The optional replay test reads authorized local files in append order,
+evaluates at each response and prints aggregate counts of qualifying windows.
+It does not measure real-world accuracy. A window is not an incident.
+
+```sh
+WTFTOKENS_REPLAY_DIR="$HOME/.codex/sessions" cargo test --locked --release --lib local_usage_history -- --ignored --nocapture
+```

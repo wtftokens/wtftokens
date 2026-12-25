@@ -1,5 +1,6 @@
 //! Reconstruct Codex threads without retaining commands or exposing identifiers.
 use crate::retries::{Attempt, loops};
+use crate::usage::{Evidence, Responses, Sample};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -44,6 +45,7 @@ pub(crate) struct Trace {
     last: Option<i64>,
     turns: HashMap<Key, (i64, Phase)>,
     commands: HashMap<Key, Attempt>,
+    responses: Responses,
     partial: bool,
 }
 
@@ -68,6 +70,9 @@ struct Payload {
     source: Value,
     turn_id: Value,
     thread_id: Value,
+    response_id: Value,
+    model: Value,
+    usage: Value,
     error: Option<serde::de::IgnoredAny>,
     #[serde(deserialize_with = "crate::payload_object")]
     item: Item,
@@ -82,6 +87,28 @@ struct Item {
     cwd: Value,
     status: Value,
     exit_code: Value,
+}
+
+impl Payload {
+    fn sample(&self, at: i64) -> Option<(Key, Sample)> {
+        let tokens = |field: &str| u32::try_from(self.usage[field].as_u64()?).ok();
+        let input = tokens("input_tokens")?;
+        let cached = tokens("cached_input_tokens")?;
+        if input == 0 || cached > input {
+            return None;
+        }
+        Some((
+            key(&self.response_id)?,
+            Sample {
+                at,
+                turn: key(&self.turn_id)?,
+                model: key(&self.model)?,
+                input,
+                cached,
+                output: tokens("output_tokens")?,
+            },
+        ))
+    }
 }
 
 impl Trace {
@@ -122,7 +149,7 @@ impl Trace {
         let Some(identity) = self.identity else {
             return Ok(());
         };
-        if event.r#type != "event_msg" {
+        if event.r#type != "event_msg" && event.r#type != "token_usage_record" {
             return Ok(());
         }
         let Some(at) = millis(&event.timestamp) else {
@@ -133,6 +160,18 @@ impl Trace {
         }
         let owner = key(&p.thread_id);
         if !p.thread_id.is_null() && owner != Some(identity.id) {
+            return Ok(());
+        }
+        if event.r#type == "token_usage_record" {
+            if owner != Some(identity.id) {
+                return Ok(());
+            }
+            if let Some((id, sample)) = p.sample(at) {
+                self.responses.insert(id, sample);
+                self.last = self.last.max(Some(at));
+            } else {
+                self.responses.gap(at);
+            }
             return Ok(());
         }
         let Some(turn) = key(&p.turn_id) else {
@@ -210,6 +249,7 @@ impl Trace {
     }
 
     pub(crate) fn merge(&mut self, other: &Trace) {
+        self.responses.merge(&other.responses);
         self.partial |= other.partial || self.identity != other.identity;
         self.last = self.last.max(other.last);
         for (&id, &turn) in &other.turns {
@@ -237,10 +277,32 @@ pub struct Session {
     pub unknown_outcomes: usize,
     pub failure_loops: usize,
     pub loop_warning: bool,
+    pub usage: Option<Evidence>,
     pub partial: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Warning {
+    RepeatedFailures,
+    Runaway,
+    CacheDrop,
+}
+
 impl Session {
+    pub fn warning(&self) -> Option<Warning> {
+        if self.loop_warning {
+            return Some(Warning::RepeatedFailures);
+        }
+        let usage = self.usage.as_ref()?;
+        if usage.possible_runaway {
+            Some(Warning::Runaway)
+        } else if usage.cache_drop {
+            Some(Warning::CacheDrop)
+        } else {
+            None
+        }
+    }
+
     pub fn recent(&self) -> bool {
         self.age_seconds.is_some_and(|age| age <= RECENT_SECONDS)
     }
@@ -327,7 +389,18 @@ impl Index {
                     latest.is_some_and(|(&id, _)| id == turn)
                         && (0..=RECENT_SECONDS).contains(&(now - at / 1000))
                 });
+            let usage = match latest {
+                Some((&turn, (start, Phase::Started))) if state == "active" && !trace.partial => {
+                    trace.responses.evaluate(
+                        turn,
+                        *start,
+                        now.saturating_mul(1000).saturating_add(999),
+                    )
+                }
+                _ => None,
+            };
             rows.push(Session {
+                usage,
                 label: self.labels[&id],
                 parent: parents.get(&id).and_then(|p| self.labels.get(p)).copied(),
                 depth,
@@ -358,7 +431,14 @@ impl Index {
                 partial: trace.partial,
             });
         }
-        rows.sort_by_key(|r| (!r.loop_warning, r.age_seconds.unwrap_or(i64::MAX), r.label));
+        rows.sort_by_key(|r| {
+            (
+                r.warning().is_none(),
+                r.warning(),
+                r.age_seconds.unwrap_or(i64::MAX),
+                r.label,
+            )
+        });
         rows
     }
 }
@@ -399,3 +479,6 @@ fn lineage(
     }
     result
 }
+
+#[cfg(test)]
+mod replay;

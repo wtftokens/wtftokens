@@ -3,6 +3,7 @@
 pub mod reader;
 mod retries;
 pub mod sessions;
+pub mod usage;
 
 use serde_json::Value;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};

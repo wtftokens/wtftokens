@@ -15,3 +15,4 @@
 - Dashboard refinement
 - Quota overview
 - Activity summary and diagnostics
+- Response-level detection
