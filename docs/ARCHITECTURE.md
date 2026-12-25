@@ -38,3 +38,8 @@ guard. The interactive view uses process-local numeric aliases and filesystem
 modification times. These are deliberately separate from quota accounting.
 Desktop notification helpers receive only literal messages. One child at a
 time runs independently of terminal input and polling.
+
+The decoder deserializes only event and payload fields required for quota.
+An object-only visitor prevents Serde's positional struct decoding from
+treating an array as a payload. The limits subtree remains a JSON value so
+a malformed slot does not invalidate its valid sibling.

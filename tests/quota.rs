@@ -215,3 +215,17 @@ fn parallel_history_preserves_both_shards_and_offsets() {
     }
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn positional_arrays_cannot_impersonate_quota_objects() {
+    let event: serde_json::Value = serde_json::from_str(SAMPLE.lines().next().unwrap()).unwrap();
+    let array = serde_json::json!(["event_msg", event["timestamp"], event["payload"]]);
+    let bad_payload = serde_json::json!({"type":"event_msg","timestamp":event["timestamp"],
+        "payload":["token_count",event["payload"]["rate_limits"]]});
+    assert!(
+        decode(&serde_json::to_vec(&array).unwrap())
+            .unwrap()
+            .is_empty()
+    );
+    assert!(decode(&serde_json::to_vec(&bad_payload).unwrap()).is_err());
+}

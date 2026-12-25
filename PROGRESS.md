@@ -8,3 +8,4 @@
 - Performance pass
 - Optional desktop warnings
 - Interactive terminal
+- Local startup follow-up
