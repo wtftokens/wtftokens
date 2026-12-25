@@ -22,3 +22,6 @@ The reader trusts ancestor directories and does not detect hard links.
 Review Cargo.lock changes alongside deny.toml. CI checks RustSec advisories,
 licenses, sources and duplicate versions. Keep checkout pinned and review
 tool version changes separately from application changes.
+
+Opt-in desktop alerts execute a fixed absolute helper directly, with static
+arguments and no shell. Only enable them on a trusted local desktop.

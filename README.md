@@ -35,7 +35,7 @@ usage can include simultaneous work on other devices.
 Watch waits 750 ms between metadata scans and reads new bytes after the initial scan.
 It keeps file positions in memory. Restarting requires a new scan. Truncation followed
 by rapid regrowth between polls can escape detection. Deleted files lose their cursors,
-but observed account readings remain until superseded or expired. No desktop alerts, automatic intervention, or per-agent
+but observed account readings remain until superseded or expired. No automatic intervention, or per-agent
 token accounting yet. A spike alone cannot identify a runaway agent.
 
 ## Verify
@@ -66,3 +66,12 @@ Threshold flags apply to both commands. Use whole numbers with
 `0 < warn-at < critical-at < 100` and `rapid-points` from 1 through 100.
 A rapid rise is measured in percentage points of weekly allowance.
 Check concurrent sessions and recent automation before deciding what to pause.
+
+## Desktop warnings
+
+Use `wtftokens watch --notify` on macOS (osascript) or Linux
+(/usr/bin/notify-send). Allow notifications in OS settings. The first fresh
+warning and changes in warning level can alert. Repeated samples and stale
+gaps do not rearm a warning. A fresh clear reading or a reset rearms it.
+State lasts only for this process. Delivery depends on the desktop and Focus
+settings. Windows users can use terminal warnings.

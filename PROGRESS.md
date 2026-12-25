@@ -6,3 +6,4 @@
 - Warning configuration
 - Dependency gate and current state
 - Performance pass
+- Optional desktop warnings

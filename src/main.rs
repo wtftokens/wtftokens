@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod alerts;
 use clap::{Parser, Subcommand};
 use serde::Serialize;
 use std::env;
@@ -36,7 +37,11 @@ enum Command {
     /// Print the latest recorded account limits.
     Status,
     /// Follow local updates until interrupted.
-    Watch,
+    Watch {
+        /// Send generic desktop warnings on macOS or Linux.
+        #[arg(long)]
+        notify: bool,
+    },
 }
 
 #[derive(Serialize)]
@@ -130,6 +135,9 @@ fn main() -> io::Result<()> {
     let mut meter = Meter::with_thresholds(thresholds);
     let mut reader = Reader::default();
     let mut previous = None;
+    let mut alerts =
+        matches!(args.command, Some(Command::Watch { notify: true })).then(alerts::Alerts::default);
+    let mut notification_failed = false;
     loop {
         reader
             .scan_with_clock(&root, &mut meter, &unix_time)
@@ -139,6 +147,15 @@ fn main() -> io::Result<()> {
             skipped_records: reader.skipped,
             read_errors: reader.inaccessible,
         };
+        if let Some(alerts) = alerts.as_mut()
+            && alerts.update(&report.windows).is_err()
+            && !notification_failed
+        {
+            notification_failed = true;
+            eprintln!(
+                "Desktop notification failed. Check OS permissions and notification support."
+            );
+        }
         let key = (
             report
                 .windows
@@ -161,7 +178,7 @@ fn main() -> io::Result<()> {
             display(&report, args.json)?;
             previous = Some(key);
         }
-        if !matches!(args.command, Some(Command::Watch)) {
+        if !matches!(args.command, Some(Command::Watch { .. })) {
             return Ok(());
         }
         std::thread::sleep(Duration::from_millis(750));
