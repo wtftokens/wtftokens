@@ -9,6 +9,7 @@ Early development. No published packages. The CLI has been built and tested on A
 Use stable Rust with Cargo and an edition 2024 toolchain.
 
 ```sh
+cargo run --release
 cargo run -- status
 cargo run -- watch
 cargo run -- watch --warn-at 80 --critical-at 90 --rapid-points 3
@@ -17,7 +18,16 @@ cargo run -- status --json
 
 By default the CLI reads the sessions folder under CODEX_HOME or ~/.codex.
 Pass --sessions to select a trusted local directory. Use one account per directory.
-Watch prints updates to the terminal. Ctrl-C stops it. Redirected JSON uses one object per update.
+In an interactive terminal, wtftokens and wtftokens watch open the dashboard.
+Bars show the share remaining. Change shows the observed percentage point
+increase over the displayed interval. Reset times use UTC. Tab switches
+between quota and activity, arrows or j/k scroll activity, q or Ctrl-C exits.
+Session numbers are temporary aliases for files written in the last two
+minutes. File writes cannot prove a session is running or attribute usage.
+
+Use status for a single reading, watch --plain for a text stream or --json
+for automation. Redirected output stays plain. NO_COLOR disables dashboard
+colors. Narrow terminals show a compact summary.
 Only run against session files you are authorized to read.
 
 ## How warnings work
@@ -35,7 +45,7 @@ usage can include simultaneous work on other devices.
 Watch waits 750 ms between metadata scans and reads new bytes after the initial scan.
 It keeps file positions in memory. Restarting requires a new scan. Truncation followed
 by rapid regrowth between polls can escape detection. Deleted files lose their cursors,
-but observed account readings remain until superseded or expired. No automatic intervention, or per-agent
+but observed account readings remain until superseded or expired. No automatic intervention or per-agent
 token accounting yet. A spike alone cannot identify a runaway agent.
 
 ## Verify
@@ -46,6 +56,7 @@ cargo clippy --locked --all-targets --all-features -- -D warnings
 cargo test --locked --all-targets
 python3 tests/replay.py
 python3 tests/watch.py target/debug/wtftokens
+python3 tests/terminal.py target/debug/wtftokens  # Unix
 cargo audit --deny warnings
 cargo deny check
 ```

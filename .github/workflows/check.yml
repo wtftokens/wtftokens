@@ -18,6 +18,8 @@ jobs:
       - run: cargo clippy --locked --all-targets --all-features -- -D warnings
       - run: python tests/replay.py
       - run: python tests/watch.py target/debug/wtftokens
+      - if: runner.os != 'Windows'
+        run: python tests/terminal.py target/debug/wtftokens
       - run: cargo fmt --all -- --check
   dependencies:
     runs-on: ubuntu-latest

@@ -30,3 +30,11 @@ files across both readers. Merging their bounded histories is safe because
 the combined cutoff cannot be earlier than either local cutoff. Smaller
 scans avoid thread setup. Each reader borrows complete lines directly from
 a buffer of at most 1 MiB and assembles split lines separately.
+
+Crossterm handles alternate-screen drawing, key events, terminal size and
+raw mode. The renderer compares rows to avoid repainting unchanged data.
+Unix signal-hook flags allow SIGINT, SIGHUP and SIGTERM to unwind the screen
+guard. The interactive view uses process-local numeric aliases and filesystem
+modification times. These are deliberately separate from quota accounting.
+Desktop notification helpers receive only literal messages. One child at a
+time runs independently of terminal input and polling.

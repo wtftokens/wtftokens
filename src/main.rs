@@ -1,10 +1,11 @@
 #![forbid(unsafe_code)]
 
 mod alerts;
+mod dashboard;
 use clap::{Parser, Subcommand};
 use serde::Serialize;
 use std::env;
-use std::io::{self, Write};
+use std::io::{self, IsTerminal, Write};
 use std::path::PathBuf;
 use std::time::Duration;
 use wtftokens::detection::{DEFAULT_CRITICAL, DEFAULT_RAPID, DEFAULT_WARN};
@@ -15,6 +16,9 @@ use wtftokens::{Meter, Status, Thresholds, reader::Reader};
 struct Args {
     #[command(subcommand)]
     command: Option<Command>,
+    /// Disable the interactive terminal view.
+    #[arg(long, global = true)]
+    plain: bool,
     /// Output one JSON object per update.
     #[arg(long, global = true)]
     json: bool,
@@ -62,6 +66,18 @@ fn sessions_dir() -> Option<PathBuf> {
         .map(|dir| dir.join("sessions"))
 }
 
+fn reset_time(epoch: i64) -> String {
+    time::OffsetDateTime::from_unix_timestamp(epoch)
+        .ok()
+        .and_then(|t| {
+            t.format(time::macros::format_description!(
+                "[month repr:short] [day] [hour]:[minute] UTC"
+            ))
+            .ok()
+        })
+        .unwrap_or_else(|| "unknown".into())
+}
+
 fn display(report: &Report, json: bool) -> io::Result<()> {
     let mut out = io::stdout().lock();
     if json {
@@ -82,15 +98,7 @@ fn display(report: &Report, json: bool) -> io::Result<()> {
             writeln!(out, "{label:8}  Reset passed. Waiting for a fresh reading.")?;
             continue;
         }
-        let reset = time::OffsetDateTime::from_unix_timestamp(r.reset)
-            .ok()
-            .and_then(|t| {
-                t.format(time::macros::format_description!(
-                    "[month repr:short] [day] [hour]:[minute] UTC"
-                ))
-                .ok()
-            })
-            .unwrap_or_else(|| "unknown".to_owned());
+        let reset = reset_time(r.reset);
         let state = if row.stale() {
             "stale"
         } else {
@@ -134,6 +142,13 @@ fn main() -> io::Result<()> {
         .map_err(|message| io::Error::new(io::ErrorKind::InvalidInput, message))?;
     let mut meter = Meter::with_thresholds(thresholds);
     let mut reader = Reader::default();
+    let interactive = !args.json
+        && !args.plain
+        && !matches!(args.command, Some(Command::Status))
+        && io::stdout().is_terminal()
+        && io::stdin().is_terminal()
+        && env::var("TERM").as_deref() != Ok("dumb");
+    let mut screen = interactive.then(dashboard::Screen::enter).transpose()?;
     let mut previous = None;
     let mut alerts =
         matches!(args.command, Some(Command::Watch { notify: true })).then(alerts::Alerts::default);
@@ -152,9 +167,19 @@ fn main() -> io::Result<()> {
             && !notification_failed
         {
             notification_failed = true;
-            eprintln!(
-                "Desktop notification failed. Check OS permissions and notification support."
-            );
+            if !interactive {
+                eprintln!(
+                    "Desktop notification failed. Check OS permissions and notification support."
+                );
+            }
+        }
+        let interval = Duration::from_millis(750);
+        if let Some(screen) = screen.as_mut() {
+            let recent = reader.recent_writes(std::time::SystemTime::now());
+            if screen.show(&report, &recent, notification_failed, interval)? {
+                return Ok(());
+            }
+            continue;
         }
         let key = (
             report
@@ -181,6 +206,6 @@ fn main() -> io::Result<()> {
         if !matches!(args.command, Some(Command::Watch { .. })) {
             return Ok(());
         }
-        std::thread::sleep(Duration::from_millis(750));
+        std::thread::sleep(interval);
     }
 }

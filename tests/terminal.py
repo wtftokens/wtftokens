@@ -1,0 +1,80 @@
+"""Unix pseudo-terminal smoke test with synthetic quota and private file names."""
+from datetime import datetime, timezone
+import fcntl
+import json
+import os
+from pathlib import Path
+import pty
+import re
+import select
+import signal
+import struct
+import subprocess
+import sys
+import tempfile
+import termios
+import time
+
+
+def resize(fd, width, height):
+    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", height, width, 0, 0))
+
+
+def until(fd, target):
+    deadline = time.monotonic() + 5
+    output = b""
+    while target not in output:
+        assert time.monotonic() < deadline, "terminal timeout"
+        if select.select([fd], [], [], .1)[0]:
+            output += os.read(fd, 8192)
+    assert b"secret" not in output
+    return output
+
+
+def check(root, interrupt):
+    master, slave = pty.openpty()
+    resize(slave, 82, 23)
+    before = termios.tcgetattr(slave)
+    env = dict(os.environ, TERM="xterm-256color", NO_COLOR="1")
+    try:
+        with subprocess.Popen([sys.argv[1], "--sessions", root], stdin=slave,
+                              stdout=slave, env=env) as process:
+            try:
+                frame = until(master, b"Tab activity")
+                assert b"Weekly" in frame and b"low allowance" in frame and b"5 hours" in frame
+                assert not re.search(rb"\x1b\[[0-9;]*m", frame)
+                if not interrupt:
+                    print(re.sub(rb"\x1b\[[0-9;?]*[a-zA-Z]", b"\n", frame).decode().replace("\n\n", "\n").strip())
+                os.write(master, b"\t")
+                until(master, b"Tab quota")
+                resize(slave, 40, 12)
+                os.kill(process.pid, signal.SIGWINCH)
+                os.write(master, b"\t")
+                frame = until(master, b"Tab activity")
+                assert b"Weekly" in frame and "━".encode() not in frame
+                if interrupt:
+                    process.terminate()
+                else:
+                    os.write(master, b"q")
+                until(master, b"\x1b[?1049l")
+                assert process.wait(timeout=3) == 0
+                assert termios.tcgetattr(slave) == before
+            finally:
+                process.kill()
+    finally:
+        os.close(master)
+        os.close(slave)
+
+
+with tempfile.TemporaryDirectory() as root:
+    now = int(time.time())
+    with (Path(root) / "secret.jsonl").open("w") as f:
+        for at, weekly, short in [(now - 480, 86, 36), (now, 92, 38)]:
+            limits = {key: {"used_percent": used, "window_minutes": minutes,
+                            "resets_at": now + minutes * 30}
+                      for key, used, minutes in [("primary", short, 300), ("secondary", weekly, 10080)]}
+            print(json.dumps({"timestamp": datetime.fromtimestamp(at, timezone.utc).isoformat(),
+                              "type": "event_msg", "payload": {"type": "token_count",
+                              "rate_limits": limits}}), file=f)
+    check(root, False)
+    check(root, True)

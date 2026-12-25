@@ -9,11 +9,13 @@ const MAX_LINE: usize = 1024 * 1024;
 #[derive(Default)]
 pub struct Reader {
     cursors: HashMap<PathBuf, Cursor>,
+    next_label: usize,
     pub skipped: usize,
     pub inaccessible: usize,
 }
 
 struct Cursor {
+    label: usize,
     seen: bool,
     observed: Option<(u64, std::time::SystemTime)>,
     identity: (u64, u64),
@@ -37,6 +39,29 @@ fn identity(m: &Metadata) -> (u64, u64) {
 }
 
 impl Reader {
+    /// Anonymous, process-local file labels and write ages. Never expose paths.
+    pub fn recent_writes(&mut self, now: std::time::SystemTime) -> Vec<(usize, u64)> {
+        let mut recent = Vec::new();
+        for cursor in self.cursors.values_mut() {
+            let Some((_, modified)) = cursor.observed else {
+                continue;
+            };
+            let Ok(age) = now.duration_since(modified) else {
+                continue;
+            };
+            if age.as_secs() > 120 {
+                continue;
+            }
+            if cursor.label == 0 {
+                self.next_label += 1;
+                cursor.label = self.next_label;
+            }
+            recent.push((cursor.label, age.as_secs()));
+        }
+        recent.sort_unstable_by_key(|&(id, age)| (age, id));
+        recent
+    }
+
     pub fn scan(&mut self, root: &Path, meter: &mut Meter, now: i64) -> io::Result<()> {
         self.scan_with_clock(root, meter, &|| now)
     }
@@ -137,6 +162,7 @@ impl Reader {
     ) -> io::Result<()> {
         let id = identity(&meta);
         let fresh = || Cursor {
+            label: 0,
             seen: true,
             observed: None,
             identity: id,

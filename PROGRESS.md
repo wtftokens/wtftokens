@@ -7,3 +7,4 @@
 - Dependency gate and current state
 - Performance pass
 - Optional desktop warnings
+- Interactive terminal

@@ -74,3 +74,33 @@ with tempfile.TemporaryDirectory() as root:
                   sorted(delays)[math.ceil(.95*len(delays))-1], "max sampled RSS MiB", rss)
         finally:
             process.kill()
+
+    # Exercise the actual alternate screen as well as the JSON monitor.
+    import pty
+    import os
+    import termios
+    master, slave = pty.openpty()
+    try:
+        termios.tcsetwinsize(slave, (24, 80))
+        with subprocess.Popen([binary, "watch", "--sessions", root], stdin=slave,
+                              stdout=slave, env=dict(os.environ, TERM="xterm-256color")) as process:
+            try:
+                data = b""
+                while b"Tab activity" not in data:
+                    assert select.select([master], [], [], 5)[0]
+                    data += os.read(master, 8192)
+                start_cpu, rss = sample(process)
+                start = time.monotonic()
+                while time.monotonic() - start < 15:
+                    if select.select([master], [], [], .5)[0]:
+                        os.read(master, 8192)
+                end_cpu, idle = sample(process)
+                print("dashboard idle CPU %", round(100 * (end_cpu-start_cpu)/(time.monotonic()-start), 3),
+                      "idle RSS MiB", idle)
+                os.write(master, b"q")
+                assert process.wait(timeout=3) == 0
+            finally:
+                process.kill()
+    finally:
+        os.close(master)
+        os.close(slave)
