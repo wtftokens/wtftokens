@@ -432,32 +432,39 @@ fn overview(lines: &mut Vec<Line>, sessions: &[Session], width: usize, compact: 
         return;
     }
     let active = sessions.iter().filter(|s| s.state == "active").count();
-    let nested = sessions
-        .iter()
-        .filter(|s| s.state == "active" && s.depth.is_some_and(|d| d >= 2))
-        .count();
-    let counts = format!("{active} active   ·   {nested} nested");
-    lines.push((
-        if nested > 0 {
-            Color::DarkYellow
-        } else {
-            ACCENT
-        },
-        paired(width, "Activity", &counts),
-    ));
-    if let Some(s) = sessions.iter().find(|s| s.loop_warning) {
-        lines.push((
-            Color::Red,
-            format!("  #{}   Inspect repeated failures", s.label),
-        ));
+    if !compact && lines.last().is_some_and(|(_, text)| !text.is_empty()) {
+        lines.push((NORMAL, String::new()));
     }
-    if !compact {
+    lines.push((
+        ACCENT,
+        paired(width, "Activity", &format!("{active} active")),
+    ));
+    if compact {
+        if let Some(s) = sessions.iter().find(|s| s.loop_warning) {
+            lines.push((
+                Color::Red,
+                format!("  #{}   Inspect repeated failures", s.label),
+            ));
+        }
+    } else {
         let mut visible = 0;
         for s in sessions.iter().filter(|s| s.recent()).take(3) {
             let elapsed = age(s.age_seconds.unwrap_or_default() as u64);
             lines.push((
-                tone(s),
-                paired(width, &summary(s), &format!("{elapsed} ago")),
+                if s.loop_warning { Color::Red } else { NORMAL },
+                paired(
+                    width,
+                    &format!(
+                        "#{:<4} {}",
+                        s.label,
+                        if s.loop_warning {
+                            "Inspect repeated failures"
+                        } else {
+                            s.state
+                        }
+                    ),
+                    &format!("{elapsed} ago"),
+                ),
             ));
             visible += 1;
         }

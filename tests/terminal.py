@@ -41,6 +41,8 @@ def check(root, interrupt):
                               stdout=slave, env=env) as process:
             try:
                 frame = until(master, b"Tab activity")
+                assert all(word not in frame for word in (b"root", b"child", b"depth", b"nested"))
+                assert (b"completed" if interrupt else b"Inspect repeated failures") in frame
                 assert b"Reset in" in frame and b"UTC" in frame
                 assert b"Weekly" in frame and b"low allowance" in frame and b"5 hours" in frame
                 assert not re.search(rb"\x1b\[[0-9;]*m", frame)

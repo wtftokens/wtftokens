@@ -13,3 +13,4 @@
 - Tree navigation and verification
 - Startup optimization
 - Dashboard refinement
+- Quota overview
