@@ -3,7 +3,7 @@ use crossterm::{
     cursor::{Hide, MoveTo, Show},
     event::{self, Event, KeyCode, KeyEventKind, KeyModifiers},
     execute, queue,
-    style::{Color, Print, ResetColor, SetForegroundColor},
+    style::{Attribute, Color, Print, ResetColor, SetAttribute, SetForegroundColor},
     terminal::{self, Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen},
 };
 use std::io::{self, Write};
@@ -68,9 +68,11 @@ impl Screen {
             if self.stop.load(Ordering::Relaxed) {
                 return Ok(true);
             }
-            let (width, height) = terminal::size()?;
-            let width = usize::from(width.saturating_sub(1)).min(84);
+            let (cols, height) = terminal::size()?;
+            let width = usize::from(cols.saturating_sub(1)).min(96);
             self.offset = self.offset.min(sessions.len().saturating_sub(1));
+            let page = usize::from(height.saturating_sub(7)).max(1);
+            let page = if width >= 78 { page } else { (page / 2).max(1) };
             let lines = layout(
                 report,
                 sessions,
@@ -80,22 +82,29 @@ impl Screen {
                 height.into(),
             );
             let mut out = io::stdout().lock();
-            if self.size != (width, height) {
+            if self.size != (usize::from(cols), height) {
                 queue!(out, Clear(ClearType::All))?;
                 self.previous.clear();
-                self.size = (width, height);
+                self.size = (usize::from(cols), height);
             }
+            let origin = cols.saturating_sub(width as u16) / 2;
             for y in 0..height {
                 let index = usize::from(y);
                 if self.previous.get(index) == lines.get(index) {
                     continue;
                 }
-                queue!(out, MoveTo(0, y), Clear(ClearType::CurrentLine))?;
+                queue!(out, MoveTo(origin, y), Clear(ClearType::CurrentLine))?;
                 if let Some((color, text)) = lines.get(usize::from(y)) {
                     if self.color {
                         queue!(out, SetForegroundColor(*color))?;
+                        if y == 0 {
+                            queue!(out, SetAttribute(Attribute::Bold))?;
+                        }
                     }
                     queue!(out, Print(text.chars().take(width).collect::<String>()))?;
+                    if self.color && y == 0 {
+                        queue!(out, SetAttribute(Attribute::NormalIntensity))?;
+                    }
                 }
             }
             out.flush()?;
@@ -121,14 +130,8 @@ impl Screen {
                         self.offset = 0;
                     }
                     KeyCode::Home => self.offset = 0,
-                    KeyCode::PageUp => {
-                        self.offset = self
-                            .offset
-                            .saturating_sub(usize::from(height.saturating_sub(6) / 2).max(1))
-                    }
-                    KeyCode::PageDown => {
-                        self.offset += usize::from(height.saturating_sub(6) / 2).max(1)
-                    }
+                    KeyCode::PageUp => self.offset = self.offset.saturating_sub(page),
+                    KeyCode::PageDown => self.offset += page,
                     KeyCode::Up | KeyCode::Char('k') => self.offset = self.offset.saturating_sub(1),
                     KeyCode::Down | KeyCode::Char('j') => self.offset += 1,
                     _ => {}
@@ -153,6 +156,12 @@ fn age(seconds: u64) -> String {
     }
 }
 
+// All cells use fixed labels, numbers or single-column terminal glyphs.
+fn paired(width: usize, left: &str, right: &str) -> String {
+    let gap = width.saturating_sub(4 + left.chars().count() + right.chars().count());
+    format!("  {left}{}{right}", " ".repeat(gap.max(1)))
+}
+
 fn layout(
     report: &Report,
     sessions: &[Session],
@@ -161,190 +170,301 @@ fn layout(
     width: usize,
     height: usize,
 ) -> Vec<Line> {
-    let mut lines = vec![];
     let compact = width < 64 || height < 18;
-    let title = if matches!(activity, Some((_, true))) {
-        "Session tree"
-    } else if activity.is_some() {
-        "Session history"
-    } else {
-        "Account quota"
+    let title = match activity {
+        Some((_, true)) => "Session tree",
+        Some(_) => "Session history",
+        None => "Account quota",
     };
     let heading = if compact {
         format!("  wtftokens   {title}")
     } else {
-        format!("  wtftokens   /   Codex     {title}")
+        paired(width, "wtftokens  /  Codex", title)
     };
-    lines.push((ACCENT, heading));
+    let mut lines = vec![(ACCENT, heading)];
     if !compact {
         lines.push((NORMAL, String::new()));
     }
-    if let Some((offset, tree)) = activity {
-        let children = sessions.iter().filter(|s| s.parent.is_some()).count();
-        let nested = sessions
-            .iter()
-            .filter(|s| s.depth.is_some_and(|d| d >= 2))
-            .count();
-        lines.push((
-            NORMAL,
-            format!(
-                "  {} threads   {children} linked   {nested} nested",
-                sessions.len()
-            ),
-        ));
-        if sessions.is_empty() {
-            lines.push((NORMAL, "  No session metadata".into()));
-        }
-        let ordered = if tree {
-            tree_order(sessions)
-        } else {
-            sessions.iter().collect()
-        };
-        for s in ordered.into_iter().skip(offset).take(height) {
-            let indent = if tree {
-                "  ".repeat(s.depth.unwrap_or(0).min(5))
-            } else {
-                String::new()
-            };
-            lines.push((tone(s), format!("  {indent}{}", summary(s))));
-            let when = s
-                .age_seconds
-                .map(|secs| format!("{} ago", age(secs as u64)))
-                .unwrap_or_else(|| "age unknown".into());
-            let stats = if compact {
-                format!(
-                    "    {} failed   {} loops   {when}",
-                    s.failures, s.failure_loops
-                )
-            } else {
-                format!(
-                    "    {indent}{when}   {} turns   {} commands   {} failed   {} loops",
-                    s.turns, s.commands, s.failures, s.failure_loops
-                )
-            };
-            lines.push((NORMAL, stats));
-        }
-    } else {
-        for (minutes, label) in [(10080, "Weekly"), (300, "5 hours")] {
-            let Some(row) = report.windows.iter().find(|r| r.reading.minutes == minutes) else {
-                lines.push((NORMAL, format!("  {label:<8}   No reading")));
-                continue;
-            };
-            if row.expired {
-                lines.push((
-                    Color::DarkYellow,
-                    format!("  {label:<8}   Reset passed · awaiting update"),
-                ));
-                continue;
-            }
-            let left = 100. - row.reading.used;
-            let state = if row.stale() {
-                "stale"
-            } else {
-                row.warning.unwrap_or("current")
-            };
-            let tone = match state {
-                "critical" | "limit reached" => Color::Red,
-                "current" => ACCENT,
-                _ => Color::DarkYellow,
-            };
-            let change = if row.span_seconds == 0 || row.stale() {
-                "Change unknown".to_owned()
-            } else {
-                format!(
-                    "+{:.1} pts in {}",
-                    row.rise_points,
-                    age(row.span_seconds as u64)
-                )
-            };
-            let reset = reset_time(row.reading.reset);
-            let ago = age(row.age_seconds as u64);
-            let summary = if width < 52 {
-                format!("  {label:<7} {left:>5.1}% left  {state}")
-            } else {
-                format!("  {label:<8}  {left:>5.1}% left   {state}   ·   {ago} ago")
-            };
-            lines.push((tone, summary));
-            if !compact {
-                let n = width.saturating_sub(5);
-                let filled = (left * n as f64 / 100.).round() as usize;
-                lines.push((
-                    tone,
-                    format!("  {}{}", "━".repeat(filled), "·".repeat(n - filled)),
-                ));
-                lines.push((NORMAL, format!("  {change:<25}  Resets {reset}")));
-                lines.push((NORMAL, String::new()));
-            } else if height >= 10 {
-                lines.push((NORMAL, format!("  {change}  ·  {ago} ago")));
-                lines.push((NORMAL, format!("  Reset {reset}")));
-            }
-        }
-        if report.windows.iter().any(|row| row.warning.is_some()) {
-            lines.push((
-                Color::DarkYellow,
-                "  Check concurrent sessions before starting more work.".into(),
-            ));
-        }
-        let active = sessions.iter().filter(|s| s.state == "active").count();
-        let nested = sessions
-            .iter()
-            .filter(|s| s.state == "active" && s.depth.is_some_and(|d| d >= 2))
-            .count();
-        if sessions.iter().any(|s| s.loop_warning) {
-            lines.push((
-                Color::Red,
-                "  Repeated command failures · inspect retries".into(),
-            ));
-        }
-        if sessions.is_empty() {
-            lines.push((NORMAL, "  Session activity unknown".into()));
-        } else {
-            lines.push((
-                if nested > 0 {
-                    Color::DarkYellow
-                } else {
-                    NORMAL
-                },
-                format!("  Active threads   {active}   ·   {nested} nested"),
-            ));
-        }
-        if !compact {
-            for s in sessions.iter().filter(|s| s.recent()).take(3) {
-                lines.push((tone(s), format!("    {}", summary(s))));
-            }
-        }
-    }
-    let mut footer = vec![];
+    let mut footer = Vec::new();
     if failed {
         footer.push((Color::DarkYellow, "  Desktop notification failed".into()));
     }
-    if report.unidentified > 0 {
-        footer.push((
-            Color::DarkYellow,
-            format!("  {} files without session metadata", report.unidentified),
-        ));
-    }
-    if report.skipped_records > 0 || report.read_errors > 0 {
-        footer.push((
-            Color::DarkYellow,
-            format!(
-                "  {} skipped · {} read errors",
-                report.skipped_records, report.read_errors
-            ),
-        ));
+    if report.unidentified > 0 || report.skipped_records > 0 || report.read_errors > 0 {
+        let mut gaps = Vec::new();
+        if report.read_errors > 0 {
+            gaps.push(format!("{} read errors", report.read_errors));
+        }
+        if report.unidentified > 0 {
+            gaps.push(format!("{} without metadata", report.unidentified));
+        }
+        if report.skipped_records > 0 {
+            gaps.push(format!("{} skipped", report.skipped_records));
+        }
+        footer.push((Color::DarkYellow, format!("  {}", gaps.join("   ·   "))));
     }
     let keys = match activity {
         Some((_, true)) => "q quit   Tab quota   t recent   ↑↓ scroll",
-        Some((_, false)) => "q quit   Tab quota   t tree   ↑↓ scroll",
+        Some(_) => "q quit   Tab quota   t tree   ↑↓ scroll",
         None => "q quit   Tab activity",
     };
-    if !compact && lines.len() + footer.len() + 1 < height {
-        lines.push((NORMAL, String::new()));
+    let mut hint = String::new();
+    if let Some((offset, tree)) = activity {
+        let available = height.saturating_sub(lines.len() + footer.len() + 1);
+        let shown = history(&mut lines, sessions, offset, tree, width, available);
+        if !compact && shown > 0 {
+            hint = format!("{}–{} of {}", offset + 1, offset + shown, sessions.len());
+        }
+    } else {
+        quota(&mut lines, report, width, height);
+        if !compact
+            && let Some(warning) =
+                report
+                    .windows
+                    .iter()
+                    .filter_map(|r| r.warning)
+                    .max_by_key(|warning| match *warning {
+                        "limit reached" => 3,
+                        "critical" => 2,
+                        "low allowance" => 1,
+                        _ => 0,
+                    })
+        {
+            let advice = match warning {
+                "limit reached" => "Allowance exhausted. Wait for a fresh reading after reset.",
+                "rapid usage" => "Usage is rising quickly. Check concurrent sessions.",
+                _ => "Check running sessions before starting more work.",
+            };
+            lines.push((Color::DarkYellow, format!("  {advice}")));
+            if height >= 20 {
+                lines.push((NORMAL, String::new()));
+            }
+        }
+        overview(&mut lines, sessions, width, compact);
     }
-    footer.push((ACCENT, format!("  {keys}")));
-    lines.truncate(height.saturating_sub(footer.len()).max(3));
+    footer.push((ACCENT, paired(width, keys, &hint).trim_end().to_string()));
+    let room = height.saturating_sub(footer.len()).max(3);
+    lines.truncate(room);
+    if !compact {
+        lines.resize(room, (NORMAL, String::new()));
+    }
     lines.extend(footer);
+    lines.truncate(height);
     lines
+}
+
+fn history(
+    lines: &mut Vec<Line>,
+    sessions: &[Session],
+    offset: usize,
+    tree: bool,
+    width: usize,
+    available: usize,
+) -> usize {
+    let linked = sessions.iter().filter(|s| s.parent.is_some()).count();
+    let nested = sessions
+        .iter()
+        .filter(|s| s.depth.is_some_and(|d| d >= 2))
+        .count();
+    lines.push((
+        NORMAL,
+        format!(
+            "  {} threads   {linked} linked   {nested} nested",
+            sessions.len()
+        ),
+    ));
+    if sessions.is_empty() {
+        lines.push((NORMAL, "  No session metadata".into()));
+        return 0;
+    }
+    let ordered = if tree {
+        tree_order(sessions)
+    } else {
+        sessions.iter().collect()
+    };
+    let table = width >= 78;
+    // Reserve fixed numeric columns and give extra width to the tree.
+    let label_width = width.saturating_sub(67);
+    if table {
+        lines.push((
+            ACCENT,
+            format!(
+                "  {:<label_width$}{:<13}{:<16}{:>6}{:>6}{:>7}{:>7}{:>8}",
+                "THREAD", "STATE", "ORIGIN", "TURNS", "CMDS", "FAILED", "LOOPS", "AGE"
+            ),
+        ));
+    }
+    let count = if table {
+        available.saturating_sub(2)
+    } else {
+        available.saturating_sub(1) / 2
+    };
+    for s in ordered.iter().skip(offset).take(count) {
+        let indent = if tree {
+            "  ".repeat(s.depth.unwrap_or(0).min(4))
+        } else {
+            String::new()
+        };
+        let when = s
+            .age_seconds
+            .map(|age_s| age(age_s as u64))
+            .unwrap_or_else(|| "—".into());
+        if table {
+            let label = format!("#{}", s.label);
+            let padding = indent
+                .len()
+                .min(label_width.saturating_sub(label.len() + 1));
+            let label = format!("{}{label}", &indent[..padding]);
+            let origin = match (s.parent, s.depth) {
+                (Some(parent), Some(d)) => format!("#{parent} · depth {d}"),
+                _ if s.lineage == "conflicting parents" => "conflict".into(),
+                _ => s.lineage.to_owned(),
+            };
+            let state = if s.loop_warning {
+                "retry loop?"
+            } else if s.partial {
+                "partial"
+            } else {
+                s.state
+            };
+            lines.push((
+                tone(s),
+                format!(
+                    "  {label:<label_width$}{state:<13}{origin:<16}{:>6}{:>6}{:>7}{:>7}{:>8}",
+                    s.turns, s.commands, s.failures, s.failure_loops, when
+                ),
+            ));
+        } else {
+            lines.push((tone(s), format!("  {indent}{}", summary(s))));
+            lines.push((
+                NORMAL,
+                format!(
+                    "    {} failed   {} loops   {when}",
+                    s.failures, s.failure_loops
+                ),
+            ));
+        }
+    }
+    count.min(sessions.len().saturating_sub(offset))
+}
+
+fn countdown(seconds: i64) -> String {
+    match seconds {
+        0..60 => "<1m".into(),
+        60..3600 => format!("{}m", seconds / 60),
+        3600..86400 => format!("{}h {}m", seconds / 3600, seconds % 3600 / 60),
+        _ => format!("{}d {}h", seconds / 86400, seconds % 86400 / 3600),
+    }
+}
+
+fn quota(lines: &mut Vec<Line>, report: &Report, width: usize, height: usize) {
+    let compact = width < 64 || height < 18;
+    for (minutes, label) in [(10080, "Weekly"), (300, "5 hours")] {
+        let Some(row) = report.windows.iter().find(|r| r.reading.minutes == minutes) else {
+            lines.push((NORMAL, format!("  {label:<8}   No reading")));
+            continue;
+        };
+        if row.expired {
+            lines.push((
+                Color::DarkYellow,
+                format!("  {label:<8}   Reset passed · awaiting update"),
+            ));
+            continue;
+        }
+        let left = 100. - row.reading.used;
+        let state = if row.stale() {
+            "stale"
+        } else {
+            row.warning.unwrap_or("current")
+        };
+        let color = match state {
+            "critical" | "limit reached" => Color::Red,
+            "current" => ACCENT,
+            _ => Color::DarkYellow,
+        };
+        let change = if row.span_seconds == 0 || row.stale() {
+            "Change unknown".into()
+        } else {
+            format!(
+                "+{:.1} pts in {}",
+                row.rise_points,
+                age(row.span_seconds as u64)
+            )
+        };
+        let reset = reset_time(row.reading.reset);
+        let ago = age(row.age_seconds as u64);
+        if compact {
+            lines.push((color, format!("  {label:<7} {left:>5.1}% left  {state}")));
+            if height >= 10 {
+                lines.push((NORMAL, format!("  {change}  ·  {ago} ago")));
+                lines.push((NORMAL, format!("  Reset {reset}")));
+            }
+        } else {
+            lines.push((
+                color,
+                paired(width, &format!("{label:<12}{left:>5.1}% left"), state),
+            ));
+            let n = width - 4;
+            let filled = (left * n as f64 / 100.).round() as usize;
+            lines.push((
+                color,
+                format!("  {}{}", "━".repeat(filled), "·".repeat(n - filled)),
+            ));
+            let observed = format!("{change}  ·  {ago} ago");
+            let remaining = row
+                .reading
+                .reset
+                .saturating_sub(row.reading.at)
+                .saturating_sub(row.age_seconds);
+            let relative = countdown(remaining);
+            let mut timing = format!("Reset in {relative}  ·  {reset}");
+            if observed.chars().count() + timing.chars().count() + 6 > width {
+                timing = format!("Resets {reset}");
+            }
+            lines.push((NORMAL, paired(width, &observed, &timing)));
+            lines.push((NORMAL, String::new()));
+        }
+    }
+}
+
+fn overview(lines: &mut Vec<Line>, sessions: &[Session], width: usize, compact: bool) {
+    if sessions.is_empty() {
+        lines.push((NORMAL, "  Session activity unknown".into()));
+        return;
+    }
+    let active = sessions.iter().filter(|s| s.state == "active").count();
+    let nested = sessions
+        .iter()
+        .filter(|s| s.state == "active" && s.depth.is_some_and(|d| d >= 2))
+        .count();
+    let counts = format!("{active} active   ·   {nested} nested");
+    lines.push((
+        if nested > 0 {
+            Color::DarkYellow
+        } else {
+            ACCENT
+        },
+        paired(width, "Activity", &counts),
+    ));
+    if let Some(s) = sessions.iter().find(|s| s.loop_warning) {
+        lines.push((
+            Color::Red,
+            format!("  #{}   Inspect repeated failures", s.label),
+        ));
+    }
+    if !compact {
+        let mut visible = 0;
+        for s in sessions.iter().filter(|s| s.recent()).take(3) {
+            let elapsed = age(s.age_seconds.unwrap_or_default() as u64);
+            lines.push((
+                tone(s),
+                paired(width, &summary(s), &format!("{elapsed} ago")),
+            ));
+            visible += 1;
+        }
+        if visible == 0 {
+            lines.push((NORMAL, "  No thread events in the last 2 minutes".into()));
+        }
+    }
 }
 
 // Start with roots and unresolved threads. Only resolved edges are followed,
@@ -434,5 +554,38 @@ mod tests {
         assert!(frame(130).contains("critical"));
         assert!(frame(500).contains("Reset passed"));
         assert!(!frame(500).contains("4.0%"));
+    }
+    #[test]
+    fn wide_frame_aligns_resets_and_keeps_controls_at_the_bottom() {
+        let mut meter = Meter::default();
+        for minutes in [300, 10080] {
+            meter.ingest(
+                Reading {
+                    minutes,
+                    at: 10,
+                    used: 76.,
+                    reset: 9010,
+                },
+                10,
+            );
+        }
+        let report = Report {
+            windows: meter.status(10),
+            skipped_records: 4,
+            read_errors: 0,
+            unidentified: 0,
+        };
+        for width in [64, 79, 96] {
+            let frame = layout(&report, &[], None, false, width, 24);
+            assert_eq!(frame.len(), 24);
+            assert!(frame[23].1.contains("Tab activity"));
+            assert!(frame[22].1.contains("4 skipped"));
+            assert!(frame.iter().all(|(_, line)| line.chars().count() <= width));
+            assert!(frame[4].1.ends_with("UTC"));
+            assert_eq!(frame[4].1, frame[8].1);
+            if width >= 79 {
+                assert!(frame[4].1.contains("Reset in 2h 30m"));
+            }
+        }
     }
 }

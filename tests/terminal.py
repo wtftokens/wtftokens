@@ -41,12 +41,14 @@ def check(root, interrupt):
                               stdout=slave, env=env) as process:
             try:
                 frame = until(master, b"Tab activity")
+                assert b"Reset in" in frame and b"UTC" in frame
                 assert b"Weekly" in frame and b"low allowance" in frame and b"5 hours" in frame
                 assert not re.search(rb"\x1b\[[0-9;]*m", frame)
                 if not interrupt:
                     print(re.sub(rb"\x1b\[[0-9;?]*[a-zA-Z]", b"\n", frame).decode().replace("\n\n", "\n").strip())
                 os.write(master, b"\t")
-                frame = until(master, b"t tree")
+                frame = until(master, "1–3 of 3".encode())
+                assert all(key in frame for key in (b"THREAD", b"STATE", b"FAILED", b"AGE", b"t tree"))
                 assert b"3 threads" in frame and b"1 nested" in frame
                 os.write(master, b"t")
                 tree = until(master, b"t recent")

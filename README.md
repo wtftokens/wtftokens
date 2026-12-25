@@ -21,7 +21,9 @@ By default the CLI reads the sessions folder under CODEX_HOME or ~/.codex.
 Pass --sessions to select a trusted local directory. Use one account per directory.
 In an interactive terminal, wtftokens and wtftokens watch open the dashboard.
 Bars show the share remaining. Change shows the observed percentage point
-increase over the displayed interval. Reset times use UTC. Tab switches
+increase over the displayed interval. Wide terminals show a countdown and
+the UTC reset time together. The activity table shows thread state, parent,
+turns, commands, failures, loops and time since the latest event. Tab switches
 between quota and activity, arrows or j/k scroll activity, q or Ctrl-C exits.
 Press t in activity to group sessions into a tree. Page Up, Page Down and
 Home navigate longer histories. Session numbers last for this process only.
@@ -108,3 +110,11 @@ warning and changes in warning level can alert. Repeated samples and stale
 gaps do not rearm a warning. A fresh clear reading or a reset rearms it.
 State lasts only for this process. Delivery depends on the desktop and Focus
 settings. Windows users can use terminal warnings.
+
+## Startup benchmark
+
+After `cargo build --release --locked`, run
+`python3 benches/startup.py ~/.codex/sessions` on a trusted session tree.
+The script measures full JSON process launches and, on Unix with Python 3.11+,
+time to the dashboard footer in an 80×24 pseudo-terminal. It reports the first
+run separately from ten warm launches. The OS file cache is left intact.
