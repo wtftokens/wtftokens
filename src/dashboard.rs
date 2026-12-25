@@ -12,7 +12,7 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 use std::time::{Duration, Instant};
-use wtftokens::sessions::Session;
+use wtftokens::sessions::{Session, Warning};
 
 pub struct Screen {
     stop: Arc<AtomicBool>,
@@ -211,6 +211,30 @@ fn layout(
     };
     let mut hint = String::new();
     if let Some((offset, tree)) = activity {
+        if offset == 0
+            && !tree
+            && height >= 12
+            && let Some(s) = sessions.first()
+            && let (Some(alert), Some(usage)) = (s.warning(), s.usage.as_ref())
+        {
+            let detail = match alert {
+                Warning::Runaway => Some(format!(
+                    "{} responses in {} · {} uncached input + output tokens",
+                    usage.responses,
+                    age(usage.span_seconds as u64),
+                    usage.uncached_input + usage.output
+                )),
+                Warning::CacheDrop => {
+                    Some("Cache reuse fell from ≥80% to ≤50% for 3+ responses".to_owned())
+                }
+                Warning::RepeatedFailures => None,
+            };
+            if let Some(detail) = detail
+                && width >= 64
+            {
+                lines.push((tone(s), format!("  #{}   {detail}", s.label)));
+            }
+        }
         let available = height.saturating_sub(lines.len() + footer.len() + 1);
         let shown = history(&mut lines, sessions, offset, tree, width, available);
         if !compact && shown > 0 {
@@ -218,30 +242,14 @@ fn layout(
         }
     } else {
         quota(&mut lines, report, width, height);
-        if !compact
-            && let Some(warning) =
-                report
-                    .windows
-                    .iter()
-                    .filter_map(|r| r.warning)
-                    .max_by_key(|warning| match *warning {
-                        "limit reached" => 3,
-                        "critical" => 2,
-                        "low allowance" => 1,
-                        _ => 0,
-                    })
-        {
-            let advice = match warning {
-                "limit reached" => "Allowance exhausted. Wait for a fresh reading after reset.",
-                "rapid usage" => "Usage is rising quickly. Check concurrent sessions.",
-                _ => "Check running sessions before starting more work.",
-            };
-            lines.push((Color::DarkYellow, format!("  {advice}")));
-            if height >= 20 {
-                lines.push((NORMAL, String::new()));
-            }
-        }
         overview(&mut lines, sessions, width, compact);
+        let room = height.saturating_sub(footer.len() + 1);
+        if lines.len() > room
+            && sessions.iter().any(|s| s.warning().is_some())
+            && let Some(action) = lines.pop()
+        {
+            lines.insert(1, action);
+        }
     }
     footer.push((ACCENT, paired(width, keys, &hint).trim_end().to_string()));
     let room = height.saturating_sub(footer.len()).max(3);
@@ -321,13 +329,7 @@ fn history(
                 _ if s.lineage == "conflicting parents" => "conflict".into(),
                 _ => s.lineage.to_owned(),
             };
-            let state = if s.loop_warning {
-                "retry loop?"
-            } else if s.partial {
-                "partial"
-            } else {
-                s.state
-            };
+            let state = state_label(s);
             lines.push((
                 tone(s),
                 format!(
@@ -459,8 +461,23 @@ fn overview(lines: &mut Vec<Line>, sessions: &[Session], width: usize, compact: 
         paired(width, "Activity", &format!("{count} active")),
     ));
     lines.push((NORMAL, paired(width, label, &value)));
-    if sessions.iter().any(|s| s.loop_warning) {
-        lines.push((Color::Red, "  Repeated failures · Tab to inspect".into()));
+    if let Some(warning) = sessions.iter().filter_map(Session::warning).min() {
+        let (tone, action) = match warning {
+            Warning::RepeatedFailures => (Color::Red, "Repeated failures · Tab to inspect"),
+            Warning::Runaway if width < 64 => (Color::Red, "High usage · Tab to review agent"),
+            Warning::Runaway => (
+                Color::Red,
+                "Possible runaway · Tab to check progress, pause if stalled",
+            ),
+            Warning::CacheDrop if width < 64 => {
+                (Color::DarkYellow, "Cache drop · check context changes")
+            }
+            Warning::CacheDrop => (
+                Color::DarkYellow,
+                "Cache drop · Tab to inspect, keep shared context stable",
+            ),
+        };
+        lines.push((tone, format!("  {action}")));
     }
 }
 
@@ -521,8 +538,20 @@ fn tree_order(sessions: &[Session]) -> Vec<&Session> {
     ordered
 }
 
+fn state_label(s: &Session) -> &'static str {
+    match s.warning() {
+        Some(Warning::RepeatedFailures) => "retry loop?",
+        Some(Warning::Runaway) => "runaway?",
+        Some(Warning::CacheDrop) => "cache drop",
+        None if s.partial => "partial",
+        None => s.state,
+    }
+}
+
 fn tone(s: &Session) -> Color {
-    if s.loop_warning {
+    if s.warning() == Some(Warning::CacheDrop) {
+        Color::DarkYellow
+    } else if s.warning().is_some() {
         Color::Red
     } else if s.partial || s.depth.is_none() || s.depth.is_some_and(|d| d > 1) {
         Color::DarkYellow
@@ -536,18 +565,13 @@ pub fn summary(s: &Session) -> String {
         (Some(parent), Some(depth)) => format!("{} of #{parent} · depth {depth}", s.lineage),
         _ => s.lineage.to_owned(),
     };
-    let state = if s.loop_warning {
-        "retry loop?"
-    } else {
-        s.state
-    };
-    let partial = if s.partial { " · partial" } else { "" };
+    let state = state_label(s);
     let children = match s.children {
         0 => String::new(),
         1 => " · 1 child".into(),
         count => format!(" · {count} children"),
     };
-    format!("#{:<4} {state:<11} {link}{children}{partial}", s.label)
+    format!("#{:<4} {state:<11} {link}{children}", s.label)
 }
 #[cfg(test)]
 mod tests {

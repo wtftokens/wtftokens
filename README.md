@@ -44,7 +44,7 @@ retry warnings pinned above them. In tree view, each child shows its parent
 number and depth. Depth two or greater indicates nested work. Missing
 ancestors, disputed links and cycles have unknown depth.
 
-An active thread has an open turn with recent lifecycle or item telemetry
+An active thread has an open turn with recent lifecycle, item or response telemetry
 within two minutes. An idle open turn becomes stale. These are observations,
 not proof of a running process. Quota is shared across the account.
 
@@ -56,6 +56,25 @@ A completed or stale turn clears the live warning. The history retains the
 episode count. Intentional retries can qualify. Skipped events can hide or
 distort a sequence. Plain watch, watch JSON and desktop alerts remain
 quota-only. Use the interactive dashboard for live session warnings.
+
+## When to check an agent
+
+The quota screen shows one live session action at a time. Repeated failures
+take priority, followed by possible runaway work and cache degradation.
+Press Tab for the affected thread and supporting evidence.
+
+- **Possible runaway** means sustained heavy use over multiple responses.
+  Check progress before pausing a stalled task. A large prompt alone cannot
+  trigger it. Intensive planned work can also qualify.
+- **Cache drop** means a previously high cached share of input fell across
+  several substantial requests. Check for repeated changes to shared context.
+  Compaction and legitimate context changes can also reduce reuse.
+
+Both require recent detailed responses from the same active turn and model.
+Missing telemetry leaves usage unknown. The warnings clear on completion,
+staleness or recovery. These heuristics cannot determine actual quota cost
+or prove an agent is stuck. See [the thresholds](docs/ARCHITECTURE.md#per-response-warnings).
+The sessions JSON includes recent response evidence under `usage` when available.
 
 ## How warnings work
 
@@ -72,8 +91,7 @@ usage can include simultaneous work on other devices.
 Watch waits 750 ms between metadata scans and reads new bytes after the initial scan.
 It keeps file positions in memory. Restarting requires a new scan. Truncation followed
 by rapid regrowth between polls can escape detection. Deleted files lose their cursors,
-but observed account readings remain until superseded or expired. No automatic intervention or per-agent
-token accounting yet. A spike alone cannot identify a runaway agent.
+but observed account readings remain until superseded or expired. The monitor never stops agents or assigns account quota to individual sessions. A spike alone cannot identify a runaway agent.
 
 ## Verify
 

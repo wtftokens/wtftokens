@@ -97,6 +97,48 @@ def write_event(name, at, kind, payload):
                           "type": kind, "payload": payload}), file=f)
 
 
+def check_usage(root, cache):
+    start = int(time.time()) - 150
+    write_event("usage", start, "session_meta", {"id": "secret-thread"})
+    write_event("usage", start, "event_msg", {"type": "task_started", "turn_id": "secret-turn"})
+    for i in range(8 if cache else 12):
+        write_event("usage", start + 12 * (i + 1) + (48 if cache else 0), "token_usage_record", {
+            "thread_id": "secret-thread", "turn_id": "secret-turn", "response_id": str(i),
+            "model": "secret-model", "usage": {"input_tokens": 10000,
+                "cached_input_tokens": 9000 if cache and i < 5 else 0, "output_tokens": 500}})
+    master, slave = pty.openpty()
+    resize(slave, 82, 23)
+    try:
+        with subprocess.Popen([sys.argv[1], "--sessions", root], stdin=slave, stdout=slave,
+                              env=dict(os.environ, TERM="xterm-256color")) as process:
+            try:
+                frame = until(master, b"Tab activity")
+                assert (b"Cache drop" if cache else b"Possible runaway") in frame
+                assert b"#" not in frame
+                os.write(master, b"\t")
+                detail = until(master, b"Tab quota")
+                assert (b"cache drop" if cache else b"runaway?") in detail
+                assert (b"Cache reuse" if cache else b"12 responses") in detail
+                write_event("usage", int(time.time()), "event_msg",
+                            {"type": "task_complete", "turn_id": "secret-turn"})
+                until(master, b"completed")
+                os.write(master, b"\t")
+                frame = until(master, b"Tab activity")
+                assert b"Cache drop" not in frame and b"Possible runaway" not in frame
+                os.write(master, b"q")
+                assert process.wait(timeout=3) == 0
+            finally:
+                process.kill()
+    finally:
+        os.close(master)
+        os.close(slave)
+
+
+for cache in (False, True):
+    with tempfile.TemporaryDirectory() as root:
+        check_usage(root, cache)
+
+
 with tempfile.TemporaryDirectory() as root:
     now = int(time.time())
     with (Path(root) / "secret.jsonl").open("w") as f:
