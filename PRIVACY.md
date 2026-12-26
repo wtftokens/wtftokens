@@ -29,13 +29,19 @@ Session JSON can reveal recent usage volumes. No prompts, model names or
 provider response IDs appear in these diagnostics.
 
 Historical reports expose UTC timing and token counts by temporary thread
-number. Desktop banners distinguish quota from session volume with fixed
+number. CLI desktop banners distinguish quota from session volume with fixed
 text. Neither sends token counts or temporary numbers to the OS helper.
 
 The macOS panel displays the last component of a project folder from
 session metadata and local start times. The internal menu output can
 therefore reveal project names. Keep it private when screen sharing.
 The normal CLI reports and desktop notifications omit those names.
+
+The W bar can show the provider, remaining percentage, reset time or
+recent token volume during screen sharing. It omits chat and project
+names. The menu stores alert preferences and reset times locally to
+avoid repeated warnings. The bar does not go to Notification Center
+and may appear during Focus. Quit wtftokens to pause it.
 No chat text is used to name projects.
 
 New Mac installations ask whether to show saved Codex chat titles. The switch starts off. Existing installations retain their choice. These may contain

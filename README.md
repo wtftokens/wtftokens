@@ -6,7 +6,7 @@ Early development. No published packages. The CLI has been built and tested on A
 
 ## Install on Mac
 
-Private Beta 2 targets Apple silicon Macs running macOS 14 or later.
+Private Beta 3 targets Apple silicon Macs running macOS 14 or later.
 It is ad hoc signed. macOS may block downloaded copies until Developer ID
 signing and notarization are complete.
 
@@ -47,8 +47,8 @@ Use **Settings → Disconnect** before moving or deleting wtftokens or
 changing accounts. This removes the command and saved readings.
 Chat totals and burst alerts work without this connection.
 
-For an existing installation, turn on **Settings → One chat or helper gets
-busy → Include Claude Code**, then **Save alerts**. New users who enable
+For Claude chat alerts, turn on **Settings → Heavy chat or helper use →
+Include Claude Code**. New users who enable
 background alerts during setup include detected providers.
 
 ## Local development
@@ -150,6 +150,7 @@ cargo clippy --locked --all-targets --all-features -- -D warnings
 cargo test --locked --all-targets
 python3 tests/replay.py
 python3 tests/watch.py target/debug/wtftokens
+python3 tests/menu_watch.py target/debug/wtftokens
 python3 tests/terminal.py target/debug/wtftokens  # Unix
 cargo audit --deny warnings
 cargo deny check
@@ -231,20 +232,24 @@ how much weekly allowance each chat consumed.
 
 Warnings above the date selector refer to current activity. They suggest
 things to check before continuing. The app never interrupts Codex.
-Quit menu leaves any separately installed notification watcher running.
-Click the gear to open Settings. **Open the menu at login** controls the
-menu icon independently of background alerts. **Show chat names**
-uses names already saved by either provider. Turn it off to use project names and
-start times. Both switches take effect immediately.
+Open **Settings → Alerts under the W**. Changes save automatically.
+Choose Off or 5%, 10%, 15%, 20%, 25%, 30% or 50% remaining for each
+five-hour and weekly limit, separately for Codex and Claude Code.
+The first fresh reading at or below the selected amount triggers a bar
+once per reset and threshold. Claude limits require **Connect**.
 
-Choose which alerts you want, then click **Save alerts**. The allowance
-warning can start at 10%, 20% or 30% remaining. It also warns about fast
-weekly usage and critical limits. The busy chat threshold is 25K, 50K or
-100K fresh tokens in five minutes. This changes banners only. The review
-view keeps its 50K comparison point. Turn both categories off and save
-to stop background monitoring. Saving restarts the monitor and resets
-its cooldowns. Use **Send test** to try a generic notification. If it
-doesn't appear, check Script Editor permissions and Focus in macOS.
+**Heavy chat or helper use** watches for 25K, 50K or 100K fresh tokens
+in five minutes. **Only sustained use** also requires three responses
+spanning at least two minutes, with at least half the selected volume
+remaining after excluding the biggest response. The bar disappears after
+ten seconds. Click it to review the provider or use × to dismiss it.
+**Preview bar** shows an example without changing alert settings.
+
+The W menu replaces its previous system notification job on upgrade.
+Closing the pop-up or Terminal leaves alerts active. Quitting wtftokens
+pauses them. Enable **Open the menu at login** to bring them back at login.
+**Show chat names** uses local titles in the menu. Alerts omit names.
+The separate CLI command `watch --notify` still uses system notifications.
 
 Keep the app in Applications so login and alert paths stay valid.
 
@@ -262,6 +267,7 @@ For a synthetic layout preview, run
 ```sh
 swiftc -parse-as-library -D PREVIEW -module-cache-path "$PWD/target/swift-cache" macos/*.swift -o target/render-menu
 target/render-menu --verify-quota
+target/render-menu --verify-monitor
 target/render-menu
 open target/menu-preview.png
 ```

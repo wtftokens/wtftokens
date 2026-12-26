@@ -133,7 +133,7 @@ Only Activity shows the affected thread and volume.
 A SwiftUI panel hosted by AppKit launches the bundled Rust executable on
 open, date selection, manual refresh and every 30 seconds while visible.
 The hidden menu command returns JSON over a local pipe. The app reads the
-pipe off the UI thread. The notification watcher runs independently.
+pipe off the UI thread. A second pipe carries W alert data while the app runs.
 
 Swift supplies half-open Unix timestamp ranges using local calendar
 midnights. Rust applies the range to detailed responses before summing
@@ -175,19 +175,23 @@ watcher omits quota readings from notification decisions.
 
 ## Native preferences
 
-SwiftUI reads the user's monitor plist as the source of truth for saved
-alert selections. On Save, stop the existing job, atomically replace the
-plist and load the replacement under the same label. On failure attempt
-to restore the prior job. Turning both categories off removes this job.
-The menu login switch uses SMAppService independently. The test banner
-uses the same fixed macOS helper as the monitor.
+On upgrade, migrate the recognized local.wtftokens.monitor LaunchAgent
+to UserDefaults and retire that job to avoid duplicate system alerts.
+Login remains controlled by SMAppService. The app owns a menu-watch
+child. Every five seconds it sends one JSON line of Codex windows and
+new peak counts by provider. The child exits on a broken pipe. Claude
+limits come from the numeric status line file when enabled. Neither
+source needs titles. Chat cooldowns are process-local and independent
+per provider. The sustained mode checks for three nonzero replies over
+two minutes and discounts the largest when testing half the threshold.
 
-After building the preview, place the preview executable and a copy of
-the release engine named engine in a temporary directory accessible to
-launchd. Run the preview with --verify-monitor. This test uses a unique
-temporary label and empty session folder. It checks both categories,
-each category alone and full shutdown. Never use a real session folder
-as the test directory.
+Only readings up to 120 seconds old with a future reset qualify.
+A reset timestamp per provider, duration and threshold suppresses repeats
+across launches with 60 seconds of jitter tolerance. The menu queues
+ten-second notices, using a nonactivating panel anchored to the status
+button while closed and an inline card while open. No OS notification
+helper runs for this path. Use --verify-monitor on the Swift preview
+and tests/menu_watch.py on the compiled engine to check synthetic data.
 
 ## Native icon artwork
 

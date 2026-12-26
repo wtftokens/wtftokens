@@ -30,7 +30,7 @@ import AppKit
             c.setFillColor(NSColor.white.cgColor)
             c.fillPath()
             c.restoreGState()
-            text("Install wtftokens  ·  Beta 2", 121, 433, 26, .bold, 1)
+            text("Install wtftokens  ·  Beta 3", 121, 433, 26, .bold, 1)
             text("Drag the app to the Applications folder.", 122, 406, 15, .medium, 0.84)
             c.setStrokeColor(NSColor(white: 0.16, alpha: 1).cgColor)
             c.setLineWidth(3.5)

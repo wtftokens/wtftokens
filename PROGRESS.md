@@ -31,3 +31,4 @@
 - Beta 1 local Claude Code support
 - Private beta 1
 - Claude Code allowance and private beta 2
+- Beta 3 · W alerts
