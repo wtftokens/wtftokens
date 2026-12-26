@@ -54,3 +54,12 @@ Fixed handling of absolute Mac project paths on Windows and added tests
 for project names and home directory privacy. Updated the checkout pin to
 v7.0.1 after a runner deprecation warning. Local Rust tests and Clippy
 passed. Cross-platform confirmation is pending the next workflow run.
+
+## README walkthrough
+
+Added a 13-second tour and three native previews using fictional chats.
+The README distinguishes the private installer from the public source.
+Moved the detailed reference and verification steps to docs/GUIDE.md.
+Checked local links, decoded the tour and inspected all three scenes.
+Rust tests, formatting, Clippy, Python checks and dependency checks passed.
+No app artifact was published.

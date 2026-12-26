@@ -17,7 +17,7 @@ checkouts and uncommitted changes alone.
 2. Review the release diff and CI results. Increment the numeric
    CFBundleVersion above every published build. Keep the human version
    in Cargo.toml, Cargo.lock, Info.plist, beta labels and DMG name aligned.
-3. Run the checks in README.md, including coverage. On the signing Mac
+3. Run the [verification checks](GUIDE.md#verify), including coverage. On the signing Mac
    with the DMG prerequisites, run `bash macos/release.sh`. The script
    uses Sparkle's generate_appcast with the login Keychain account
    local.wtftokens.menu. macOS may request access for signing. Only
