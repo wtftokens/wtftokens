@@ -6,7 +6,7 @@ Early development. No published packages. The CLI has been built and tested on A
 
 ## Install on Mac
 
-Private Beta 1 targets Apple silicon Macs running macOS 14 or later.
+Private Beta 2 targets Apple silicon Macs running macOS 14 or later.
 It is ad hoc signed. macOS may block downloaded copies until Developer ID
 signing and notarization are complete.
 
@@ -34,8 +34,18 @@ The draft disappears when you close the menu.
 Select **Claude Code** at the top of the menu, then **All time** to try
 an existing history. Reports cover assistant replies in local project
 transcripts, helper usage, cache reads and five-minute spikes. Browser
-chats, plan balance, reset forecasts and command retry detection are
-outside the Claude Code adapter. The weekly allowance card is Codex only.
+chats and command retry detection are outside the Claude Code adapter.
+
+For remaining usage, choose **Claude Code → Connect**, restart Claude Code
+and send a message. This adds a local [status line](https://code.claude.com/docs/en/statusline)
+command to Claude Code settings. Existing custom lines are left alone.
+Supported plans report five-hour and weekly limits independently. Check
+the last reported time, especially after using another device. A weekly
+forecast needs at least four readings spanning a day with at least two
+percentage points of change. Readings over six hours old cannot predict pace.
+Use **Settings → Disconnect** before moving or deleting wtftokens or
+changing accounts. This removes the command and saved readings.
+Chat totals and burst alerts work without this connection.
 
 For an existing installation, turn on **Settings → One chat or helper gets
 busy → Include Claude Code**, then **Save alerts**. New users who enable
@@ -251,6 +261,7 @@ For a synthetic layout preview, run
 
 ```sh
 swiftc -parse-as-library -D PREVIEW -module-cache-path "$PWD/target/swift-cache" macos/*.swift -o target/render-menu
+target/render-menu --verify-quota
 target/render-menu
 open target/menu-preview.png
 ```
