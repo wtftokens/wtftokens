@@ -4,6 +4,7 @@ mod alerts;
 mod dashboard;
 mod history;
 mod menu;
+mod menu_watch;
 use clap::{Parser, Subcommand};
 use serde::Serialize;
 use std::env;
@@ -40,6 +41,17 @@ struct Args {
 
 #[derive(Subcommand)]
 enum Command {
+    #[command(hide = true)]
+    MenuWatch {
+        #[arg(long)]
+        codex_limits: bool,
+        #[arg(long)]
+        claude_chats: bool,
+        #[arg(long)]
+        sustained: bool,
+        #[arg(long, value_parser=clap::value_parser!(u64).range(1..))]
+        tokens: Option<u64>,
+    },
     #[command(hide = true)]
     Menu {
         since: i64,
@@ -198,6 +210,15 @@ fn main() -> io::Result<()> {
             }
         })
         .ok_or_else(|| io::Error::other("set --sessions to a local session directory"))?;
+    if let Some(Command::MenuWatch {
+        codex_limits,
+        claude_chats,
+        sustained,
+        tokens,
+    }) = args.command
+    {
+        return menu_watch::run(&root, codex_limits, claude_chats, sustained, tokens);
+    }
     if use_claude {
         let now = unix_time();
         let read = |day, range, titles| {

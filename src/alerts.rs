@@ -14,13 +14,13 @@ pub struct Alerts {
 }
 
 #[derive(Default)]
-struct Bursts {
+pub(crate) struct Bursts {
     sent: BTreeMap<usize, Instant>,
 }
 
 impl Bursts {
     // Keep the latch while above threshold, and for five minutes after sending.
-    fn check(&mut self, hot: &[usize], now: Instant) -> bool {
+    pub(crate) fn check(&mut self, hot: &[usize], now: Instant) -> bool {
         self.sent.retain(|id, at| {
             now.duration_since(*at) < Duration::from_secs(300) || hot.contains(id)
         });

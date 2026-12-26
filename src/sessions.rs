@@ -306,6 +306,8 @@ pub struct Session {
     #[serde(skip)]
     pub recent_work: Option<u64>,
     #[serde(skip)]
+    pub sustained_work: u64,
+    #[serde(skip)]
     pub high_usage: bool,
     pub partial: bool,
 }
@@ -433,12 +435,14 @@ impl Index {
                 }
                 _ => None,
             };
+            let work = if trace.partial {
+                None
+            } else {
+                trace.responses.recent_work(now)
+            };
             rows.push(Session {
-                recent_work: if trace.partial {
-                    None
-                } else {
-                    trace.responses.recent_work(now)
-                },
+                recent_work: work.map(|w| w.0),
+                sustained_work: work.map_or(0, |w| w.1),
                 high_usage: false,
                 usage,
                 label: self.labels[&id],

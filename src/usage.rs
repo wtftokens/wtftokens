@@ -90,23 +90,41 @@ impl Responses {
         }
     }
 
-    pub fn recent_work(&self, now: i64) -> Option<u64> {
+    pub fn recent_work(&self, now: i64) -> Option<(u64, u64)> {
         let end = now.saturating_mul(1000).saturating_add(999);
         let start = end.saturating_sub(WINDOW_MS);
         if self.overflow || self.barrier.is_some_and(|t| t > start) {
             return None;
         }
         let mut total = 0;
-        let mut fresh = false;
+        let mut first = i64::MAX;
+        let mut last = i64::MIN;
+        let mut largest = 0;
+        let mut count = 0;
         for s in self
             .entries
             .values()
             .filter(|s| s.at > start && s.at <= end)
         {
             total += s.work();
-            fresh |= end - s.at <= FRESH_MS;
+            if s.work() > 0 {
+                first = first.min(s.at);
+                last = last.max(s.at);
+                largest = largest.max(s.work());
+                count += 1;
+            }
         }
-        fresh.then_some(total)
+        if count == 0 || end - last > FRESH_MS {
+            return None;
+        }
+        // The sustained mode discounts the largest response, so one big paste
+        // surrounded by small messages cannot trigger the bar by itself.
+        let sustained = if count >= 3 && last - first >= MIN_SPAN_MS {
+            total - largest
+        } else {
+            0
+        };
+        Some((total, sustained))
     }
 
     pub fn evaluate(&self, turn: u64, start: i64, now_ms: i64) -> Option<Evidence> {
@@ -192,4 +210,37 @@ fn cache_drop(samples: &[Sample]) -> bool {
         .map(|s| s.uncached())
         .sum::<u64>()
         >= MIN_UNCACHED
+}
+
+#[test]
+fn sustained_work_requires_span_and_discounts_the_largest_reply() {
+    let mut data = Responses::default();
+    for (id, at, input) in [(1, 1000, 50000), (2, 80000, 500), (3, 121000, 500)] {
+        data.insert(
+            id,
+            Sample {
+                at,
+                turn: 1,
+                model: 1,
+                input,
+                cached: 0,
+                output: 0,
+            },
+        );
+    }
+    assert_eq!(data.recent_work(80), Some((50500, 0)));
+    assert_eq!(data.recent_work(121), Some((51000, 1000)));
+    data.insert(
+        4,
+        Sample {
+            at: 135000,
+            turn: 1,
+            model: 1,
+            input: 27000,
+            cached: 0,
+            output: 0,
+        },
+    );
+    assert_eq!(data.recent_work(135), Some((78000, 28000)));
+    assert_eq!(data.recent_work(196), None);
 }
