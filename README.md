@@ -22,12 +22,14 @@ Click the **W** near the clock. wtftokens shows which chats were busy while your
 
 **The app is in private beta.** The source code is public. There’s no public installer yet. GitHub’s **Download ZIP** gives you the code. The Mac installer will appear under [Releases](https://github.com/wtftokens/wtftokens/releases) when it’s ready.
 
-If you received a beta installer, you’ll need a Mac with an **Apple M-series chip** and **macOS 14 Sonoma or later**. Check both under **Apple menu → About This Mac**.
+No Terminal or wtftokens account needed. If you received a beta installer, you’ll need a Mac with an **Apple M-series chip** and **macOS 14 Sonoma or later**. Check both under **Apple menu → About This Mac**.
 
 1. Double-click the **wtftokens** file ending in **.dmg**.
 2. Drag **wtftokens** into **Applications**. Eject the installer in Finder.
 3. Open **Applications → wtftokens**. Choose whether to show chat names, get alerts, or open the app when you log in. You can change these later.
-4. Click **Open my menu**. Look for the **W with a dot** near the clock. No Terminal or wtftokens account needed.
+4. Click **Open my menu**. Next time, click the **W with a dot** in the top-right menu bar near the clock. Its exact position depends on your other icons.
+
+![Example Mac menu bar with an arrow pointing to the wtftokens W, to the left of the Wi-Fi icon and clock. The usage panel opens directly below it.](docs/images/menu-bar.png)
 
 > **If macOS blocks the app**, stop and check with the person who sent it. Apple hasn’t notarized this beta. [Read Apple’s guidance](https://support.apple.com/en-us/102445) and keep your Mac’s security settings enabled.
 

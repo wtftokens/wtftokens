@@ -63,3 +63,9 @@ Moved the detailed reference and verification steps to docs/GUIDE.md.
 Checked local links, decoded the tour and inspected all three scenes.
 Rust tests, formatting, Clippy, Python checks and dependency checks passed.
 No app artifact was published.
+
+## Menu bar location
+
+Added an annotated menu bar example beside the installation steps.
+It uses the app’s W mark and a synthetic preview of the open menu.
+Verified the image dimensions and README link. Icon order varies by Mac.
