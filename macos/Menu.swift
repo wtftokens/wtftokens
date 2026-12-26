@@ -150,7 +150,7 @@ struct Allowance: View {
             } else {
                 Text(claude ? "Waiting for a new weekly reading." : "Waiting for Codex to report a new limit.").font(.callout)
             }
-            if claude { shortWindow(week?.at) }
+            if claude || snapshot.windows.contains(where: { $0.reading.minutes == 300 && !$0.expired }) { shortWindow(week?.at) }
         }
         .foregroundStyle(.white).padding(16)
         .background(AllowanceSurface())
@@ -308,7 +308,9 @@ struct Review: View {
 
     var body: some View {
         let retries = data.chats.filter { $0.retries > 0 }
-        let busy = data.chats.filter { $0.peak >= 50000 }.sorted { $0.peak > $1.peak }
+        let settings = BarMonitor.shared.options
+        let limit = settings.bursts && (provider == .codex || settings.claude) ? settings.tokens : 50000
+        let busy = data.chats.filter { $0.peak >= limit }.sorted { $0.peak > $1.peak }
         VStack(alignment: .leading, spacing: 13) {
             if provider == .codex {
             Label(retries.isEmpty ? "No repeated failures found" : "Repeated failures",
@@ -327,9 +329,9 @@ struct Review: View {
             }
             Label("Busy moments", systemImage: "waveform.path.ecg").font(.headline)
             if busy.isEmpty {
-                Text("No chat or helper used 50,000 fresh tokens in five minutes in the available records.")
+                Text("No chat or helper used \(compact(limit)) fresh tokens in five minutes in the available records.")
             } else {
-                Text("These chats or helpers used at least 50K fresh tokens in five minutes. A big task can explain a spike. Check for work that was done twice.")
+                Text("These chats or helpers used at least \(compact(limit)) fresh tokens in five minutes. A big task can explain a spike. Check for work that was done twice.")
                 ForEach(Array(busy.enumerated()), id: \.offset) { _, chat in
                     VStack(alignment: .leading, spacing: 5) {
                         HStack {
@@ -393,6 +395,7 @@ struct Breakdown: View {
 }
 
 struct Panel: View {
+    @ObservedObject private var monitor = BarMonitor.shared
     @ObservedObject var model: Model
     var body: some View {
         VStack(spacing: 0) {
@@ -420,8 +423,12 @@ struct Panel: View {
                 }
                 }
             }.padding(.horizontal, 18).padding(.vertical, 14)
+            if let notice = monitor.current {
+                AlertBar(notice: notice, open: { monitor.open?(notice) }, dismiss: { monitor.dismiss() })
+                    .padding(.horizontal, 14).padding(.bottom, 10)
+            }
             if !model.settings && !model.feedback {
-                ChoiceBar(options: Provider.allCases, selection: $model.provider) { $0.rawValue }
+                ChoiceBar(options: Provider.allCases, selection: Binding(get: { model.provider }, set: { model.reviewing = false; model.provider = $0 })) { $0.rawValue }
                     .padding(.horizontal, 18).padding(.bottom, 12)
             }
             if model.feedback { Feedback(model: model) } else if model.settings { SettingsPanel(model: model) } else if let data = model.snapshot {
@@ -447,7 +454,7 @@ struct Panel: View {
                 }
                 Spacer()
                 Button("Quit menu") { NSApp.terminate(nil) }.buttonStyle(.plain)
-                    .help("The separate background monitor will keep running if installed.")
+                    .help("Quitting pauses alerts until you reopen wtftokens.")
             }.font(.callout).padding(.horizontal, 18).padding(.vertical, 11)
         }.frame(width: 374, height: 612)
         .background(Ink.page)
@@ -457,7 +464,6 @@ struct Panel: View {
         .onChange(of: model.provider) { _, provider in
             UserDefaults.standard.set(provider.rawValue, forKey: "selectedProvider")
             model.snapshot = nil
-            model.reviewing = false
             model.failed = false
             model.refresh()
         }
@@ -473,6 +479,8 @@ struct Panel: View {
     private var timer: Timer?
     private var welcome: NSWindow?
     private var outsideClicks: Any?
+    private lazy var bar = BarWindow()
+    private let monitor = BarMonitor.shared
 
     private func showWelcome() {
         let panel = NSWindow(contentViewController: NSHostingController(rootView:
@@ -506,7 +514,7 @@ struct Panel: View {
         if CommandLine.arguments.contains("--check") {
             do {
                 print("Login enabled", SMAppService.mainApp.status == .enabled)
-                print("Alert settings available", (try? Monitor.read().1.enabled) == true)
+                print("Bar alerts enabled", UserDefaults.standard.data(forKey: "barOptions").flatMap { try? JSONDecoder().decode(AlertOptions.self, from: $0) }?.enabled == true)
                 guard !Provider.detected.isEmpty else { exit(1) }
                 for provider in Provider.detected {
                 print(provider.rawValue)
@@ -546,8 +554,36 @@ struct Panel: View {
         popover.behavior = .transient
         popover.delegate = self
         popover.contentViewController = NSHostingController(rootView: Panel(model: model))
-        if FirstRun.needsSetup(defaults: .standard, existingMonitor: FileManager.default.fileExists(atPath: Monitor.file.path),
-                               loginEnabled: SMAppService.mainApp.status == .enabled) {
+        monitor.present = { [weak self] notice in
+            guard let self else { return }
+            if notice?.preview == true && self.popover.isShown {
+                self.popover.performClose(nil)
+                return
+            }
+            if let notice, !self.popover.isShown, let button = self.item.button {
+                self.bar.show(notice, below: button)
+            } else { self.bar.hide() }
+        }
+        monitor.open = { [weak self] notice in
+            guard let self else { return }
+            self.monitor.dismiss()
+            if notice.preview {
+                self.model.settings = true
+                if !self.popover.isShown { self.toggle() }
+                return
+            }
+            self.model.settings = false
+            self.model.feedback = false
+            self.model.provider = notice.provider
+            if notice.review { self.model.period = .today }
+            if !self.popover.isShown { self.toggle() }
+            else { self.model.refresh() }
+            self.model.reviewing = notice.review
+        }
+        let setup = FirstRun.needsSetup(defaults: .standard, existingMonitor: FileManager.default.fileExists(atPath: Monitor.file.path),
+                               loginEnabled: SMAppService.mainApp.status == .enabled)
+        monitor.start()
+        if setup {
             showWelcome()
         } else if !CommandLine.arguments.contains("--quiet") { toggle() }
     }
@@ -560,6 +596,7 @@ struct Panel: View {
         }
         if popover.isShown { popover.performClose(nil); return }
         guard let button = item.button else { return }
+        bar.hide()
         model.refresh()
         NSApp.activate()
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
@@ -583,7 +620,9 @@ struct Panel: View {
         model.reviewing = false
         model.settings = false
         model.feedback = false
+        if let current = monitor.current { monitor.present?(current) }
     }
+    func applicationWillTerminate(_ notification: Notification) { monitor.stop() }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if !popover.isShown { toggle() }
         return true

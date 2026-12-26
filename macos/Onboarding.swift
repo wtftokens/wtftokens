@@ -60,14 +60,11 @@ struct Welcome: View {
                 } catch { messages.append("Open at login couldn’t be enabled. Retry in Settings.") }
             }
             if alerts && found {
-                do {
-                    try await Task.detached {
-                        var options = AlertOptions(arguments: ["--notify"])
-                        options.claude = Provider.claude.available
-                        options.allowance = Provider.codex.available
-                        try Monitor.apply(options)
-                    }.value
-                } catch { messages.append("Alerts couldn’t start. Retry in Settings.") }
+                var options = AlertOptions(arguments: ["--notify"])
+                options.claude = Provider.claude.available
+                if !Provider.codex.available { options.codexShort = 0; options.codexWeek = 0 }
+                BarMonitor.shared.save(options)
+                if let failure = BarMonitor.shared.failure { messages.append(failure) }
             }
             FirstRun.finish(defaults: .standard, titles: names)
             saving = false
@@ -106,8 +103,8 @@ struct Welcome: View {
                 Divider()
                 choice("Show chat names", "Use saved titles instead of project names.", $names)
                 Divider()
-                choice("Send background alerts", found
-                       ? "Warn me about heavy use and low Codex allowance. Alerts start at login and stay on after I quit."
+                choice("Show alerts under the W", found
+                       ? "Flag heavy chats and low Codex limits while the W is running. Customize both apps in Settings."
                        : "Available in Settings after your first local chat.", $alerts).disabled(!found)
             }.insetSurface().disabled(saving || note != nil)
             if let note { Text(note).font(.callout).fixedSize(horizontal: false, vertical: true) }

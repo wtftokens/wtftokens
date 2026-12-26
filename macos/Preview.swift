@@ -32,32 +32,28 @@ import SwiftUI
             return
         }
         if CommandLine.arguments.contains("--verify-monitor") {
-            setenv("CLAUDE_CONFIG_DIR", Monitor.folder.path, 1)
-            defer {
-                if Monitor.loaded() { _ = Monitor.launch("bootout", Monitor.domain + "/" + Monitor.label) }
-                try? FileManager.default.removeItem(at: Monitor.folder)
+            let suite = "test.wtftokens." + UUID().uuidString
+            let defaults = UserDefaults(suiteName: suite)!
+            defer { defaults.removePersistentDomain(forName: suite) }
+            let gate = LimitGate(defaults: defaults)
+            var options = AlertOptions(arguments: ["--notify","--with-claude","--warn-at","80"])
+            precondition(options.codexWeek == 20 && options.codexShort == 20 && options.claude)
+            options.codexShort = 5
+            options.claudeShort = 10
+            options.claudeWeek = 30
+            func fires(_ provider: Provider, _ minutes: Int, _ used: Double, at: Double = 1000, reset: Double = 3000, now: Double = 1000) -> Bool {
+                gate.notice(.init(minutes: minutes, used: used, reset: reset, at: at),
+                            provider: provider, options: options, now: now) != nil
             }
-            for args in [["--notify", "--quota-only", "--warn-at", "80"],
-                         ["--notify", "--sessions-only", "--session-tokens", "25000", "--with-claude"],
-                         ["--notify"], []] {
-                let options = AlertOptions(arguments: args)
-                try Monitor.apply(options)
-                let saved = try Monitor.read().1
-                guard saved == options && Monitor.loaded() == options.enabled else { throw CocoaError(.fileWriteUnknown) }
-                if options.enabled {
-                    Thread.sleep(forTimeInterval: 0.5)
-                    let result = Process()
-                    let pipe = Pipe()
-                    result.executableURL = URL(fileURLWithPath: "/bin/launchctl")
-                    result.arguments = ["print", Monitor.domain + "/" + Monitor.label]
-                    result.standardOutput = pipe
-                    try result.run()
-                    let output = pipe.fileHandleForReading.readDataToEndOfFile()
-                    result.waitUntilExit()
-                    guard String(decoding: output, as: UTF8.self).contains("state = running") else { throw CocoaError(.fileReadUnknown) }
-                }
-            }
-            print("Temporary watcher checks passed")
+            precondition(!fires(.codex, 300, 90) && fires(.claude, 300, 90))
+            precondition(!fires(.claude, 300, 95, reset: 3002))
+            precondition(fires(.codex, 300, 96) && fires(.codex, 10080, 80))
+            precondition(!fires(.claude, 10080, 80, at: 800) && !fires(.claude, 10080, 75, reset: 999))
+            precondition(fires(.claude, 10080, 70))
+            precondition(fires(.claude, 300, 91, at: 3010, reset: 4000, now: 3010))
+            options.claudeShort = 0
+            precondition(!fires(.claude, 300, 99, reset: 9000))
+            print("Per-window, provider, expiry, reset, cooldown and migration checks passed")
             return
         }
         if CommandLine.arguments.contains("--verify-first-run") {
@@ -91,6 +87,7 @@ import SwiftUI
             alerts: [], active: 1, partial: true)
         let welcome = CommandLine.arguments.contains("--welcome")
         let missing = CommandLine.arguments.contains("--missing")
+        if CommandLine.arguments.contains("--bar") { BarMonitor.shared.preview(model.provider) }
         let content = welcome ? AnyView(Welcome(found: !missing, complete: {})) : AnyView(Panel(model: model))
         let view = NSHostingView(rootView: content)
         view.appearance = NSApp.appearance

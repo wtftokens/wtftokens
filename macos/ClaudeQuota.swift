@@ -90,6 +90,12 @@ struct ClaudeQuota {
         }
     }
 
+    func latestReadings() -> [Snapshot.Window.Reading] {
+        guard let file = input(), let bytes = try? file.read(upToCount: 131072),
+              let rows = try? JSONDecoder().decode([Snapshot.Window.Reading].self, from: bytes) else { return [] }
+        return [300, 10080].compactMap { minutes in rows.last { $0.minutes == minutes } }
+    }
+
     func capture(_ data: Data, now: Int64) throws -> String {
         let decoder = JSONDecoder()
         let limits = try decoder.decode(Payload.self, from: data).rate_limits

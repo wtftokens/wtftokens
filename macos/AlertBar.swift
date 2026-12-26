@@ -1,0 +1,215 @@
+import SwiftUI
+
+struct BarNotice {
+    let provider: Provider
+    let title, detail: String
+    var review = false
+    var preview = false
+
+    static func chat(_ provider: Provider, tokens: UInt64, sustained: Bool) -> Self {
+        let count = tokens.formatted(.number.notation(.compactName).precision(.significantDigits(1...3)))
+        return Self(provider: provider, title: sustained ? "Sustained chat activity" : "Heavy chat activity",
+                    detail: "\(count) fresh tokens in 5 min · Review usage", review: true)
+    }
+}
+
+struct AlertBar: View {
+    let notice: BarNotice
+    let open, dismiss: () -> Void
+    var body: some View {
+        HStack(spacing: 8) {
+            Button(action: open) {
+                HStack(spacing: 12) {
+                    Image(nsImage: Brand.menuIcon()).renderingMode(.template).resizable()
+                        .frame(width: 20, height: 16).foregroundStyle(.black)
+                        .frame(width: 34, height: 34).background(Ink.silver, in: RoundedRectangle(cornerRadius: 10))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text((notice.preview ? "Preview" : notice.provider.rawValue) + " · " + notice.title)
+                            .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        Text(notice.detail).font(.system(size: 12)).foregroundStyle(.white.opacity(0.82))
+                    }.lineLimit(1).minimumScaleFactor(0.8)
+                    Spacer(minLength: 0)
+                }.contentShape(Rectangle())
+            }.accessibilityHint("Open usage in wtftokens")
+            Button(action: dismiss) {
+                Image(systemName: "xmark").font(.system(size: 10, weight: .bold))
+                    .frame(width: 24, height: 24).background(.white.opacity(0.14), in: Circle())
+            }.accessibilityLabel("Dismiss")
+        }.buttonStyle(.plain).foregroundStyle(.white).padding(.horizontal, 14)
+            .frame(height: 68).background(AllowanceSurface())
+    }
+}
+
+struct BarFrame: Decodable {
+    let windows: [Snapshot.Window]
+    let codex, claude: UInt64?
+}
+
+struct LimitGate {
+    let defaults: UserDefaults
+    func notice(_ r: Snapshot.Window.Reading, provider: Provider, options: AlertOptions, now: Double) -> BarNotice? {
+        let short = r.minutes == 300
+        let level = provider == .claude ? (short ? options.claudeShort : options.claudeWeek)
+                                        : (short ? options.codexShort : options.codexWeek)
+        guard level > 0, short || r.minutes == 10080, (0...120).contains(now-r.at),
+              r.reset > now, (0...100).contains(r.used), 100-r.used <= Double(level) else { return nil }
+        let key = "bar.reset.\(provider.rawValue).\(r.minutes).\(level)"
+        let previous = defaults.double(forKey: key)
+        guard previous <= r.at || abs(previous-r.reset) > 60 else { return nil }
+        defaults.set(r.reset, forKey: key)
+        let left = (100-r.used).formatted(.number.precision(.fractionLength(0...1)))
+        let date = Date(timeIntervalSince1970: r.reset)
+        let reset = date.formatted(date: short && Calendar.current.isDateInToday(date) ? .omitted : .abbreviated, time: .shortened)
+        return BarNotice(provider: provider, title: (short ? "5 hours" : "Weekly") + " · \(left)% left",
+                         detail: "Resets \(reset) · View allowance")
+    }
+}
+
+@MainActor final class BarMonitor: ObservableObject {
+    static let shared = BarMonitor()
+    @Published private(set) var options = AlertOptions()
+    @Published private(set) var failure: String?
+    @Published private(set) var current: BarNotice?
+    var present: ((BarNotice?) -> Void)?
+    var open: ((BarNotice) -> Void)?
+    private var process: Process?
+    private var queue = [BarNotice]()
+    private var timeout: Task<Void, Never>?
+    private let gate = LimitGate(defaults: .standard)
+
+    func start() {
+        do { try run(Monitor.migrate()) }
+        catch { failure = "Couldn’t start W alerts. Check Login Items and retry in Settings." }
+    }
+
+    func save(_ choice: AlertOptions) {
+        do {
+            if Monitor.loaded() || FileManager.default.fileExists(atPath: Monitor.file.path) { _ = try Monitor.migrate() }
+            try run(choice)
+            UserDefaults.standard.set(try JSONEncoder().encode(choice), forKey: "barOptions")
+        } catch { failure = "Couldn’t save alerts. Check Login Items and try again." }
+    }
+
+    func stop() {
+        let old = process
+        process = nil
+        if old?.isRunning == true { old?.terminate() }
+        queue.removeAll()
+        dismiss()
+    }
+
+    private func run(_ choice: AlertOptions) throws {
+        failure = nil
+        if let process, process.isRunning, choice.enabled && options.arguments == choice.arguments {
+            options = choice
+            return
+        }
+        stop()
+        guard choice.enabled else { options = choice; return }
+        let child = Process()
+        let pipe = Pipe()
+        child.executableURL = URL(fileURLWithPath: Monitor.engine)
+        child.arguments = choice.arguments
+        child.standardOutput = pipe
+        child.standardError = FileHandle.nullDevice
+        child.standardInput = FileHandle.nullDevice
+        try child.run()
+        process = child
+        options = choice
+        Task.detached(priority: .utility) { [weak self] in
+            do {
+                for try await line in pipe.fileHandleForReading.bytes.lines {
+                    let frame = try JSONDecoder().decode(BarFrame.self, from: Data(line.utf8))
+                    let limits = await self?.options.claudeLimits == true ? ClaudeQuota.live.latestReadings() : []
+                    await self?.receive(frame, limits, child)
+                }
+            } catch {}
+            await self?.lost(child)
+        }
+    }
+
+    private func lost(_ child: Process) {
+        guard process === child else { return }
+        stop()
+        failure = "Alerts paused. Retry in Settings."
+    }
+
+    private func receive(_ frame: BarFrame, _ limits: [Snapshot.Window.Reading], _ child: Process) {
+        guard process === child else { return }
+        let now = Date().timeIntervalSince1970
+        for provider in Provider.allCases {
+            let rows = provider == .claude ? limits : frame.windows.map(\.reading)
+            for row in rows {
+                if let notice = gate.notice(row, provider: provider, options: options, now: now) {
+                    queue.append(notice)
+                }
+            }
+            if let count = provider == .claude ? frame.claude : frame.codex {
+                queue.append(.chat(provider, tokens: count, sustained: options.sustained))
+            }
+        }
+        if current == nil { advance() }
+    }
+
+    func preview(_ provider: Provider) {
+        var example = BarNotice.chat(provider, tokens: 72000, sustained: true)
+        example.preview = true
+        queue.insert(example, at: 0)
+        dismiss()
+    }
+
+    func dismiss() {
+        timeout?.cancel()
+        current = nil
+        present?(nil)
+        advance()
+    }
+
+    private func advance() {
+        guard !queue.isEmpty else { return }
+        let next = queue.removeFirst()
+        current = next
+        present?(next)
+        timeout = Task {
+            try? await Task.sleep(for: .seconds(10))
+            if !Task.isCancelled { dismiss() }
+        }
+    }
+}
+
+@MainActor final class BarWindow {
+    private let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
+                                backing: .buffered, defer: true)
+    init() {
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
+        panel.isReleasedWhenClosed = false
+        panel.hidesOnDeactivate = false
+        panel.level = .statusBar
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
+    }
+
+    func hide() { panel.orderOut(nil) }
+    func show(_ notice: BarNotice, below button: NSStatusBarButton) {
+        guard let window = button.window, let screen = window.screen else { return }
+        let anchor = window.convertToScreen(button.convert(button.bounds, to: nil))
+        let width: CGFloat = 374
+        let x = min(max(anchor.midX-width/2, screen.frame.minX+8), screen.frame.maxX-width-8)
+        let y = min(anchor.minY, screen.visibleFrame.maxY)
+        let monitor = BarMonitor.shared
+        let view = VStack(spacing: 0) {
+            Path { p in
+                let center = anchor.midX-x
+                p.move(to: CGPoint(x: center-8, y: 9))
+                p.addLine(to: CGPoint(x: center, y: 1))
+                p.addLine(to: CGPoint(x: center+8, y: 9))
+                p.closeSubpath()
+            }.fill(Color(white: 0.16)).frame(height: 8)
+            AlertBar(notice: notice, open: { monitor.open?(notice) }, dismiss: { monitor.dismiss() })
+        }.frame(width: width)
+        panel.contentView = NSHostingView(rootView: view)
+        panel.setFrame(NSRect(x: x, y: y-76, width: width, height: 76), display: true)
+        panel.orderFrontRegardless()
+    }
+}

@@ -1,35 +1,40 @@
 import SwiftUI
 import ServiceManagement
 
-struct AlertOptions: Equatable {
-    var allowance = false
+struct AlertOptions: Equatable, Codable {
+    var codexShort = 0, codexWeek = 0, claudeShort = 0, claudeWeek = 0
     var bursts = false
     var claude = false
-    var remaining = 10
+    var sustained = false
     var tokens = 50000
-    var enabled: Bool { allowance || bursts }
+    var codexLimits: Bool { codexShort > 0 || codexWeek > 0 }
+    var claudeLimits: Bool { claudeShort > 0 || claudeWeek > 0 }
+    var enabled: Bool { codexLimits || claudeLimits || bursts }
 
     init(arguments: [String] = []) {
         guard arguments.contains("--notify") else { return }
         claude = arguments.contains("--with-claude")
-        allowance = !arguments.contains("--sessions-only")
+
         bursts = !arguments.contains("--quota-only")
         func value(_ flag: String) -> Int? {
             guard let i = arguments.firstIndex(of: flag), i + 1 < arguments.count else { return nil }
             return Int(arguments[i + 1])
         }
-        remaining = 100 - (value("--warn-at") ?? 90)
+        if !arguments.contains("--sessions-only") {
+            codexShort = 100 - (value("--warn-at") ?? 90)
+            codexWeek = codexShort
+        }
         tokens = value("--session-tokens") ?? 50000
     }
 
-    func arguments(engine: String) -> [String] {
-        guard enabled else { return [] }
-        var args = [engine, "watch", "--plain", "--notify"]
-        if bursts && claude { args.append("--with-claude") }
-        if !allowance { args.append("--sessions-only") }
-        if !bursts { args.append("--quota-only") }
-        if allowance { args += ["--warn-at", String(100 - remaining)] }
-        if bursts { args += ["--session-tokens", String(tokens)] }
+    var arguments: [String] {
+        var args = ["menu-watch"]
+        if codexLimits { args.append("--codex-limits") }
+        if bursts {
+            args += ["--tokens", String(tokens)]
+            if claude { args.append("--claude-chats") }
+            if sustained { args.append("--sustained") }
+        }
         return args
     }
 }
@@ -78,79 +83,41 @@ enum Monitor {
         return (data, AlertOptions(arguments: args))
     }
 
-    static func apply(_ options: AlertOptions) throws {
-        let (previous, _) = try read()
-        let fm = FileManager.default
-        let wasLoaded = loaded()
-        guard previous != nil || !wasLoaded else { throw CocoaError(.fileWriteUnknown) }
-        var args = options.arguments(engine: engine)
-        #if PREVIEW
-        args += ["--sessions", folder.path]
-        #endif
-        var plist: [String: Any] = [
-            "Label": label, "ProgramArguments": args,
-            "RunAtLoad": true, "KeepAlive": true, "ThrottleInterval": 30,
-            "StandardOutPath": "/dev/null", "StandardErrorPath": "/dev/null"
-        ]
-        #if PREVIEW
-        plist["EnvironmentVariables"] = ["CLAUDE_CONFIG_DIR": folder.path]
-        #endif
-        let data = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
-        try fm.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if wasLoaded && !launch("bootout", domain + "/" + label) { throw CocoaError(.fileWriteUnknown) }
-        do {
-            if options.enabled {
-                try data.write(to: file, options: .atomic)
-                guard launch("bootstrap", domain, file.path), loaded() else { throw CocoaError(.fileWriteUnknown) }
-            } else if previous != nil {
-                try fm.removeItem(at: file)
-            }
-        } catch {
-            if loaded() { _ = launch("bootout", domain + "/" + label) }
-            if let previous {
-                try previous.write(to: file, options: .atomic)
-                if wasLoaded { _ = launch("bootstrap", domain, file.path) }
-            } else { try? fm.removeItem(at: file) }
+    static func migrate() throws -> AlertOptions {
+        let (data, legacy) = try read()
+        let defaults = UserDefaults.standard
+        let saved = defaults.data(forKey: "barOptions").flatMap { try? JSONDecoder().decode(AlertOptions.self, from: $0) }
+        guard let data else { return saved ?? AlertOptions() }
+        let active = loaded()
+        let options = saved ?? (active ? legacy : AlertOptions())
+        guard try Data(contentsOf: file) == data else { throw CocoaError(.fileReadUnknown) }
+        defaults.set(try JSONEncoder().encode(options), forKey: "barOptions")
+        if active && !launch("bootout", domain + "/" + label) { throw CocoaError(.fileWriteUnknown) }
+        do { try FileManager.default.removeItem(at: file) }
+        catch {
+            if active { _ = launch("bootstrap", domain, file.path) }
             throw error
         }
-    }
-
-    static func test() -> Bool {
-        run("/usr/bin/osascript", ["-e", #"display notification "You’ll get a heads-up when usage rises." with title "wtftokens · Test notification""#])
+        return options
     }
 }
 
 struct SettingsPanel: View {
     @ObservedObject var model: Model
     @State private var options = AlertOptions()
-    @State private var saved = AlertOptions()
-    @State private var loaded = false
-    @State private var working = false
-    @State private var status = ""
+    @ObservedObject private var monitor = BarMonitor.shared
     @State private var login = SMAppService.mainApp.status
     @State private var loginError = false
     @AppStorage("hideTitles") private var hideTitles = false
 
-    private func load() {
-        do {
-            saved = try Monitor.read().1
-            options = saved
-            loaded = Monitor.loaded()
-        } catch { status = "Couldn't read the alert settings." }
-    }
-
-    private func apply() {
-        working = true
-        let choice = options
-        Task {
-            do {
-                try await Task.detached { try Monitor.apply(choice) }.value
-                status = choice.enabled ? "Alerts saved." : "Background alerts stopped."
-            } catch {
-                status = "Couldn’t save. Check Login Items in System Settings."
-            }
-            load()
-            working = false
+    private func limit(_ title: String, _ selection: Binding<Int>) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Picker(title, selection: selection) {
+                Text("Off").tag(0)
+                ForEach([5, 10, 15, 20, 25, 30, 50], id: \.self) { Text("\($0)% left").tag($0) }
+            }.labelsHidden().frame(width: 116)
         }
     }
 
@@ -193,54 +160,48 @@ struct SettingsPanel: View {
                     })).disabled(model.busy)
                     Text("Names stay on this Mac and never appear in alerts.").font(.caption).foregroundStyle(Ink.muted)
                 }.insetSurface()
-                ClaudeConnection(model: model, settings: true).insetSurface()
                 HStack {
-                    Text("Notifications").font(.headline)
+                    Text("Alerts under the W").font(.headline)
                     Spacer()
-                    Text(loaded ? "Enabled" : "Off").font(.caption.bold()).foregroundStyle(Ink.inverse).padding(.horizontal, 9).padding(.vertical, 4).background(Ink.text.gradient, in: Capsule())
+                    Button("Preview bar") { monitor.preview(model.provider) }
                 }
-                Text("When enabled, alerts start at login and keep working after you quit the menu.").font(.callout).foregroundStyle(Ink.muted)
-                VStack(alignment: .leading, spacing: 10) {
-                    setting("Codex allowance warnings", isOn: $options.allowance)
-                    if options.allowance {
-                        Picker("Warn me at", selection: $options.remaining) {
-                            ForEach([10, 20, 30], id: \.self) { Text("\($0)% left").tag($0) }
-                        }
+                Text("Changes save automatically. Keep the W running to see alerts, even with this menu closed.")
+                    .font(.callout).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Codex").bold()
+                    limit("5 hours", $options.codexShort)
+                    limit("Weekly", $options.codexWeek)
+                    Divider()
+                    Text("Claude Code").bold()
+                    limit("5 hours", $options.claudeShort)
+                    limit("Weekly", $options.claudeWeek)
+                    if ClaudeQuota.live.state != .connected {
+                        Text("Claude limits need Connect below. Chat alerts work independently.").font(.caption).foregroundStyle(Ink.muted)
                     }
-                    setting("One chat or helper gets busy", isOn: $options.bursts)
+                }.insetSurface()
+                VStack(alignment: .leading, spacing: 10) {
+                    setting("Heavy chat or helper use", isOn: $options.bursts)
                     if options.bursts {
                         setting("Include Claude Code", isOn: $options.claude)
                         Picker("In five minutes", selection: $options.tokens) {
                             ForEach([25000, 50000, 100000], id: \.self) { Text("\($0 / 1000)K fresh tokens").tag($0) }
                         }
+                        setting("Only sustained use", isOn: $options.sustained)
+                        if options.sustained {
+                            Text("Requires repeated use over at least two minutes. A single large reply won’t trigger it.").font(.caption).foregroundStyle(Ink.muted)
+                        }
                     }
                 }.insetSurface()
-                HStack {
-                    Button("Save alerts") { apply() }.buttonStyle(.borderedProminent)
-                        .disabled(working || (options == saved && loaded == options.enabled))
-                    Button("Send test") {
-                        working = true
-                        Task {
-                            let sent = await Task.detached { Monitor.test() }.value
-                            status = sent ? "Test sent. If it’s missing, allow Script Editor notifications and check Focus." : "Test failed. Check notification permissions."
-                            working = false
-                        }
-                    }.disabled(working)
+                if let failure = monitor.failure {
+                    Text(failure).font(.callout)
+                    Button("Retry") { monitor.save(options) }
                 }
-                if !status.isEmpty { Text(status).font(.callout).fixedSize(horizontal: false, vertical: true) }
-                Button("Mac notification settings ↗") {
-                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!)
-                }.buttonStyle(.link)
+                ClaudeConnection(model: model, settings: true).insetSurface()
             }.toggleStyle(.switch).tint(Ink.gray(0.06, 0.32)).padding(.horizontal, 18).padding(.vertical, 8)
         }
-        .onAppear {
-            #if PREVIEW
-            options = AlertOptions(arguments: ["--notify"])
-            saved = options
-            loaded = true
-            #else
-            load()
-            #endif
+        .onAppear { options = monitor.options }
+        .onChange(of: options) { _, new in
+            if new != monitor.options { monitor.save(new) }
         }
     }
 }
