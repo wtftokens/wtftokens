@@ -106,3 +106,10 @@ are off. The latest nonempty report stays in memory for up to 24 hours,
 including up to five flagged chat details. Hide chat names to redact
 titles. Clear recent alerts, disable Away Mode or quit to remove the
 report. This feature sends no messages or session control commands.
+
+**Check for Updates** contacts GitHub and its download infrastructure
+when clicked. They can see normal network metadata such as the IP
+address, requested release and user agent. The updater sends no session
+records, chat titles or usage reports. Automatic checks, background
+downloads and system profiling are disabled by default. Building the
+Mac app downloads a pinned Sparkle distribution on first build.

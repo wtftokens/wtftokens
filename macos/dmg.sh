@@ -1,11 +1,11 @@
 #!/bin/bash
-# Local Apple silicon preview. No network calls or signing credentials.
+# Local Apple silicon preview. The first build downloads pinned dependencies.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 app="target/macos/wtftokens.app"
 py=target/dmg-env/bin/python
 layout=macos/Installer/layout.py
-name=wtftokens-0.1.0-beta.7-arm64
+name=wtftokens-0.1.0-beta.8-arm64
 if [[ ! -x "$py" ]]; then
     echo "Prepare the packaging environment as described in README.md." >&2
     exit 1
@@ -19,7 +19,7 @@ work=$(mktemp -d "$PWD/target/package.XXXXXX")
 volume="$work/mount"
 mkdir "$volume"
 trap 'if mount | grep -Fq " on $volume ("; then hdiutil detach "$volume"; fi' EXIT
-hdiutil create -size 32m -fs HFS+ -volname wtftokens "$work/source.dmg"
+hdiutil create -size 48m -fs HFS+ -volname wtftokens "$work/source.dmg"
 hdiutil attach -nobrowse -noautoopen -mountpoint "$volume" "$work/source.dmg"
 ditto --noextattr "$app" "$volume/wtftokens.app"
 cp macos/Installer/Guide.rtf "$volume/Beta Guide.rtf"

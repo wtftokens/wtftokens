@@ -25,10 +25,20 @@ struct AlertOptions: Equatable, Codable {
             return Int(arguments[i + 1])
         }
         if !arguments.contains("--sessions-only") {
-            codexShort = 100 - (value("--warn-at") ?? 90)
+            codexShort = 100 - min(100, max(0, value("--warn-at") ?? 90))
             codexWeek = codexShort
         }
-        tokens = value("--session-tokens") ?? 50000
+        if let count = value("--session-tokens"), count > 0 { tokens = count }
+    }
+
+    func threshold(for provider: Provider, minutes: Int) -> Int {
+        switch (provider, minutes) {
+        case (.codex, 300): return codexShort
+        case (.codex, 10080): return codexWeek
+        case (.claude, 300): return claudeShort
+        case (.claude, 10080): return claudeWeek
+        default: return 0
+        }
     }
 
     var arguments: [String] {
@@ -146,7 +156,11 @@ struct SettingsPanel: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Settings").font(.title2.bold())
+                HStack {
+                    Text("Settings").font(.title2.bold())
+                    Spacer()
+                    UpdateButton()
+                }
                 VStack(alignment: .leading, spacing: 10) {
                     setting("Open the menu at login", isOn: Binding(get: { login == .enabled }, set: { on in
                         loginError = false

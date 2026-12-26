@@ -2,9 +2,12 @@
 
 Use a trusted local session tree. The reader skips symbolic links under the root.
 It does not defend against hostile directory replacement races. Do not run as root.
-The application opens session files read-only, processes lines in memory and emits
-numeric usage data and fixed labels. It has no networking, shell execution, persistent
-index, or analytics. Building with Cargo can download dependencies.
+The Rust reader opens session files read-only and processes lines in memory.
+Unix opens refuse final symlinks and nonregular files. The CLI has no
+network client. Private menu output can include optional local titles,
+project labels and session links. Keep it out of logs. The Mac menu
+can open provider apps at the user's request. Claude Connect changes
+the local status line command only on explicit opt-in.
 
 JSONL lines may contain confidential material even when only quota fields are used.
 The Rust reader skips records over 1 MiB, ignores unsupported schemas and waits
@@ -30,14 +33,17 @@ The macOS build uses ad hoc local signing. It is not notarized for public
 distribution. Only run trusted builds. The UI starts its bundled engine
 directly with numeric time bounds and treats project labels as plain text.
 
-The app uses SMAppService for the menu login item and one per-user
-LaunchAgent for the separate notification watcher. Saving alerts uses
-fixed launchctl commands and a property list with the bundled engine
-path, switches and numeric settings. It checks the existing label and
-executable before replacing the job. No elevated helper is installed.
+The W menu owns its watcher and uses SMAppService for login. Migration
+checks the old launch agent label and executable before retiring it.
 
-Beta 1 remains ad hoc signed and unnotarized. Verify the checksum over
-a trusted channel and share only the installer, never the build folder.
-See [Apple’s app security guidance](https://support.apple.com/en-us/102445).
-The build remaps local Rust source paths, rejects embedded home paths and
-packages license notices from the locked dependency graph.
+The manual Mac updater uses [Sparkle](https://sparkle-project.org/documentation/)
+with a pinned release key, signed feeds bound to the bundle identifier
+and archive verification before extraction. Package updates and JavaScript
+are disabled. A valid signature establishes who controlled the signing
+key. It cannot guarantee the quality of the signed build. Future release
+builds require review and secure custody of the signing key. See
+[release instructions](docs/UPDATES.md).
+
+The first DMG is ad hoc signed and unnotarized. Verify its checksum
+through a trusted channel. See [Apple’s app security guidance](https://support.apple.com/en-us/102445).
+The build remaps local Rust source paths and packages license notices.

@@ -78,8 +78,7 @@ struct LimitGate {
     let defaults: UserDefaults
     func notice(_ r: Snapshot.Window.Reading, provider: Provider, options: AlertOptions, now: Double) -> BarNotice? {
         let short = r.minutes == 300
-        let level = provider == .claude ? (short ? options.claudeShort : options.claudeWeek)
-                                        : (short ? options.codexShort : options.codexWeek)
+        let level = options.threshold(for: provider, minutes: r.minutes)
         guard level > 0, short || r.minutes == 10080, (0...120).contains(now-r.at),
               r.reset > now, (0...100).contains(r.used), 100-r.used <= Double(level) else { return nil }
         let key = "bar.reset.\(provider.rawValue).\(r.minutes).\(level)"

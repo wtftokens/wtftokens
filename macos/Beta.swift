@@ -40,7 +40,7 @@ struct Feedback: View {
             Text("Leave out private details. Only your answer, comments, selected app and beta version are copied. Nothing is sent automatically.")
                 .font(.callout).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
             Button {
-                let text = "wtftokens beta 7 · " + model.provider.rawValue + "\nClarity: " + (ease == "Choose" ? "Skipped" : ease) + "\n" + comment
+                let text = "wtftokens beta 8 · " + model.provider.rawValue + "\nClarity: " + (ease == "Choose" ? "Skipped" : ease) + "\n" + comment
                 NSPasteboard.general.clearContents()
                 copied = NSPasteboard.general.setString(text, forType: .string)
             } label: {

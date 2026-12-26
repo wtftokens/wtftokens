@@ -16,11 +16,34 @@ jobs:
       - run: rustup component add rustfmt clippy
       - run: cargo test --locked --all-targets
       - run: cargo clippy --locked --all-targets --all-features -- -D warnings
+      - run: cargo build --locked
+      - run: cargo test --locked --lib local_usage_history -- --ignored
+        env:
+          WTFTOKENS_REPLAY_DIR: tests/replay-data
+      - run: python tests/cli.py target/debug/wtftokens
+      - run: python tests/update.py
       - run: python tests/replay.py
       - run: python tests/watch.py target/debug/wtftokens
       - if: runner.os != 'Windows'
-        run: python tests/terminal.py target/debug/wtftokens
+        run: |
+          python tests/terminal.py target/debug/wtftokens
+          python tests/menu_watch.py target/debug/wtftokens
+          python tests/menu_usage.py target/debug/wtftokens
+          python tests/smart_alerts.py target/debug/wtftokens
       - run: cargo fmt --all -- --check
+  coverage:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: rustup component add llvm-tools-preview
+      - run: bash tests/coverage.sh
+      - run: bash macos/build.sh
+      - run: |
+          mkdir -p target/empty/{sessions,projects}
+          CODEX_HOME="$PWD/target/empty" CLAUDE_CONFIG_DIR="$PWD/target/empty" target/macos/wtftokens.app/Contents/MacOS/wtftokens --check
   dependencies:
     runs-on: ubuntu-latest
     steps:

@@ -6,7 +6,7 @@ Early development. No published packages. The CLI has been built and tested on A
 
 ## Install on Mac
 
-Private Beta 7 targets Apple silicon Macs running macOS 14 or later.
+Private Beta 8 targets Apple silicon Macs running macOS 14 or later.
 It is ad hoc signed. macOS may block downloaded copies until Developer ID
 signing and notarization are complete.
 
@@ -28,6 +28,14 @@ history. A sample invitation is in [BETA-INVITE.txt](docs/BETA-INVITE.txt).
 Click **Beta feedback** to rate clarity and write a note. Copy it and
 paste it into a reply to the person who invited you. No logs are attached.
 The draft disappears when you close the menu.
+
+## Updates
+
+Beta 8 introduces **W → Settings → Check for Updates…**. Earlier
+versions need a one-time manual upgrade. Checks require a published
+signed feed. The [release guide](docs/UPDATES.md) explains how to
+prepare and test it. The first Mac build downloads Sparkle 2.11.1
+and checks the archive against a pinned SHA-256.
 
 ## Claude Code
 
@@ -148,6 +156,9 @@ but observed account readings remain until superseded or expired. The monitor ne
 cargo fmt --all -- --check
 cargo clippy --locked --all-targets --all-features -- -D warnings
 cargo test --locked --all-targets
+cargo build --locked
+python3 tests/cli.py target/debug/wtftokens
+python3 tests/update.py
 python3 tests/replay.py
 python3 tests/watch.py target/debug/wtftokens
 python3 tests/menu_watch.py target/debug/wtftokens
@@ -157,6 +168,11 @@ python3 tests/terminal.py target/debug/wtftokens  # Unix
 cargo audit --deny warnings
 cargo deny check
 ```
+
+On macOS, install `rustup component add llvm-tools-preview` and run
+`bash tests/coverage.sh` for line reports in target/coverage. The Swift
+report covers the preview build. The production entry point, native
+installation and packaging helpers require separate integration checks.
 
 The Python reference can also print the last observed account windows without a Rust build.
 

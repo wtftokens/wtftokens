@@ -8,7 +8,7 @@ provider should supply its own isolated meter per account.
 
 Meter orders the readings and calculates changes and warnings. main.rs handles
 polling and presentation. Never derive per-session spend from shared quota.
-There is no database, background service or runtime network client.
+The Rust CLI has no database or runtime network client.
 
 Clap derives the CLI, the time crate handles RFC3339 and UTC formatting, serde derives
 the report schema and serde_json handles both JSONL input and JSON output.
@@ -341,3 +341,18 @@ is a trailing five-minute count, which may include earlier work.
 Missing timers or gaps above 20 seconds break continuity. Return on
 input and keep the last nonempty report in memory for up to a day.
 No control path from the state machine to a provider exists.
+
+## Beta 8 distribution and file boundaries
+
+The Rust library uses the already locked libc crate on Unix for the
+O_NOFOLLOW and O_NONBLOCK constants. Safe standard-library file APIs
+open the descriptor and verify its type before parsing. This covers
+the last component only. Ancestors must remain trusted.
+
+The Mac app links Sparkle 2.11.1 for signed release verification,
+installation and relaunch. Its tarball is pinned by SHA-256 in
+macos/sparkle.sh. The standard updater is created only on demand and
+retained beyond the popover. The CLI and status line never start it.
+The release ZIP is signed locally and versioned independently of the
+Git branch. The local verifier uses CryptoKit with only the public
+key. Tests use a synthetic application and never the production key.
