@@ -75,7 +75,7 @@ fn local_usage_history() -> std::io::Result<()> {
                     continue;
                 }
                 records += 1;
-                let rows = index.reconstruct(std::iter::once(&trace), at / 1000);
+                let rows = index.reconstruct(None, std::iter::once(&trace), at / 1000);
                 if let Some(e) = rows.first().and_then(|r| r.usage.as_ref()) {
                     eligible += 1;
                     spikes += usize::from(

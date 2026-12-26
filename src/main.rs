@@ -202,7 +202,11 @@ fn main() -> io::Result<()> {
             .map_err(|_| io::Error::other("cannot read sessions directory; check --sessions"))?;
         if let Some(Command::Menu { since, until }) = args.command {
             let now = unix_time();
-            return menu::send(reader.menu_history(now, since..until), meter.status(now));
+            return menu::send(
+                reader.menu_history(now, since..until),
+                meter.status(now),
+                meter.forecast(now),
+            );
         }
         if let Some(Command::Report { by, day }) = args.command {
             return history::display(reader.history(unix_time(), day), by, args.json);

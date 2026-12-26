@@ -9,6 +9,7 @@ pub(crate) struct Attempt {
 }
 
 pub(crate) fn loops<'a>(
+    period: Option<&std::ops::Range<i64>>,
     attempts: impl Iterator<Item = &'a Attempt>,
 ) -> (usize, Option<(u64, i64)>) {
     let mut commands: Vec<_> = attempts.collect();
@@ -40,7 +41,9 @@ pub(crate) fn loops<'a>(
         }
         let n = run.len();
         if n >= 3 && cmd.at - run[n - 3] <= RETRY_WINDOW_MS {
-            if warning.is_none() || n == 3 {
+            if (warning.is_none() || n == 3)
+                && period.is_none_or(|p| p.contains(&cmd.at.div_euclid(1000)))
+            {
                 count += 1;
             }
             warning = Some((cmd.turn, cmd.at));

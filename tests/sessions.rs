@@ -485,3 +485,26 @@ fn menu_groups_helpers_by_project_and_respects_local_day_boundaries() {
             .contains("Garden planner")
     );
 }
+
+#[test]
+fn review_limits_peaks_and_retry_episodes_to_selected_dates() {
+    let mut tree = started("review");
+    tree.append(
+        "u.jsonl",
+        &[
+            usage(1, 0),
+            usage(1, 0),
+            usage(26, 2000),
+            attempt(2, "a", "secret-thread", true),
+            attempt(3, "b", "secret-thread", true),
+            attempt(4, "c", "secret-thread", true),
+        ],
+    );
+    tree.scan(400);
+    let all = tree.1.menu_history(BASE + 400, BASE..BASE + 401);
+    assert_eq!(all.sessions[0].peak, (10500, BASE + 12));
+    assert_eq!(all.sessions[0].retries, 1);
+    let later = tree.1.menu_history(BASE + 400, BASE + 13..BASE + 401);
+    assert_eq!(later.sessions[0].peak, (8500, BASE + 312));
+    assert_eq!(later.sessions[0].retries, 0);
+}

@@ -345,6 +345,7 @@ pub(crate) struct Index {
 impl Index {
     pub(crate) fn reconstruct<'a>(
         &mut self,
+        period: Option<&std::ops::Range<i64>>,
         traces: impl Iterator<Item = &'a Trace>,
         now: i64,
     ) -> Vec<Session> {
@@ -410,7 +411,7 @@ impl Index {
                 Some((_, (_, Phase::Aborted))) => "aborted",
                 None => "unknown",
             };
-            let (failure_loops, last_loop) = loops(trace.commands.values());
+            let (failure_loops, last_loop) = loops(period, trace.commands.values());
             let loop_warning = !trace.partial
                 && state == "active"
                 && last_loop.is_some_and(|(turn, at)| {

@@ -11,7 +11,7 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 pub mod detection;
 pub use detection::Thresholds;
 mod meter;
-pub use meter::{Meter, Reading, Status};
+pub use meter::{Forecast, Meter, Reading, Status};
 
 // Skip unrelated fields during deserialization. A prompt or command can
 // contain the marker without being a quota event.

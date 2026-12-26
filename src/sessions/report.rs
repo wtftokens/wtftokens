@@ -34,6 +34,10 @@ pub struct Thread {
     #[serde(skip)]
     pub active: bool,
     #[serde(skip)]
+    pub retries: usize,
+    #[serde(skip)]
+    pub peak: (u64, i64),
+    #[serde(skip)]
     pub issue: Option<&'static str>,
     pub label: usize,
     pub parent: Option<usize>,
@@ -97,6 +101,8 @@ pub(crate) fn build<'a>(
             (
                 s.label,
                 Thread {
+                    retries: if s.partial { 0 } else { s.failure_loops },
+                    peak: (0, 0),
                     project: None,
                     started: 0,
                     active: s.state == "active",
@@ -152,6 +158,7 @@ pub(crate) fn build<'a>(
             }
         }
     }
+    let mut activity = HashMap::<usize, Vec<(i64, u64)>>::new();
     for (label, s, conflict) in unique.into_values() {
         let Some(row) = by_label.get_mut(&label) else {
             continue;
@@ -172,6 +179,12 @@ pub(crate) fn build<'a>(
         if day.is_some_and(|wanted| wanted != date) {
             continue;
         }
+        if matches!(period, Period::Local(_)) {
+            activity
+                .entry(label)
+                .or_default()
+                .push((s.at, u64::from(s.input - s.cached) + u64::from(s.output)));
+        }
         row.tokens.get_or_insert_default().add(s);
         history.days.entry(date.to_string()).or_default().add(s);
         history.total.get_or_insert_default().add(s);
@@ -185,6 +198,18 @@ pub(crate) fn build<'a>(
         }
         if !detailed.contains(&row.label) {
             row.snapshot_total = snapshots.get(&row.label).map(|(_, total)| *total);
+        }
+        if let Some(mut events) = activity.remove(&row.label) {
+            events.sort_unstable();
+            let (mut start, mut sum) = (0, 0);
+            for &(at, work) in &events {
+                sum += work;
+                while events[start].0 <= at.saturating_sub(300_000) {
+                    sum -= events[start].1;
+                    start += 1;
+                }
+                row.peak = row.peak.max((sum, at.div_euclid(1000)));
+            }
         }
         history.sessions.push(row);
     }

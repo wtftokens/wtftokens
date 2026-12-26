@@ -21,3 +21,4 @@
 - Fast session alerts
 - Menu accounting
 - Native menu bar alpha
+- Weekly forecasts and retrospective review

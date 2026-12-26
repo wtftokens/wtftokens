@@ -13,6 +13,7 @@ pub struct Reading {
 #[derive(Default)]
 pub struct Meter {
     thresholds: Thresholds,
+    weekly: BTreeMap<i64, Reading>,
     // One sample per second, bounded by the ten-minute alert horizon.
     samples: BTreeMap<u32, BTreeMap<i64, Reading>>,
 }
@@ -49,6 +50,9 @@ impl Meter {
     // Each shard already validated event times. Its last ten minutes contain
     // every sample that could survive the combined history cutoff.
     pub(crate) fn merge(&mut self, other: Self) {
+        for reading in other.weekly.into_values() {
+            self.record_week(reading);
+        }
         for history in other.samples.into_values() {
             for reading in history.into_values() {
                 self.ingest(reading, reading.at);
@@ -63,6 +67,9 @@ impl Meter {
             || !matches!(reading.minutes, 300 | 10080)
         {
             return;
+        }
+        if reading.minutes == 10080 {
+            self.record_week(reading);
         }
         let history = self.samples.entry(reading.minutes).or_default();
         let entry = history.entry(reading.at).or_insert(reading);
@@ -114,6 +121,74 @@ impl Meter {
                 })
             })
             .collect()
+    }
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct Forecast {
+    pub daily_budget: Option<f64>,
+    pub daily_rate: Option<f64>,
+    pub runs_out: Option<i64>,
+}
+
+impl Meter {
+    // Keep the latest reading per 15 minutes. This also makes shard merges
+    // independent of the order in which files complete.
+    fn record_week(&mut self, r: Reading) {
+        let key = r.at.div_euclid(900);
+        let old = self.weekly.entry(key).or_insert(r);
+        if (r.at, r.used, r.reset) > (old.at, old.used, old.reset) {
+            *old = r;
+        }
+        while self.weekly.len() > 673 {
+            self.weekly.pop_first();
+        }
+    }
+
+    pub fn forecast(&self, now: i64) -> Option<Forecast> {
+        const DAY: i64 = 86400;
+        let last = self.weekly.values().next_back()?;
+        let left = 100. - last.used;
+        let until = last.reset.saturating_sub(last.at);
+        if last.at > now
+            || now.saturating_sub(last.at) > 6 * 3600
+            || last.reset <= now
+            || until > 7 * DAY
+            || left <= 0.
+        {
+            return None;
+        }
+        let mut result = Forecast {
+            daily_budget: (until >= DAY).then_some(left * DAY as f64 / until as f64),
+            daily_rate: None,
+            runs_out: None,
+        };
+        let mut first = last;
+        let mut count = 0;
+        for r in self.weekly.values().rev() {
+            if r.reset.abs_diff(last.reset) > RESET_JITTER_SECONDS
+                || r.used > first.used
+                || r.at < last.reset.saturating_sub(7 * DAY + 60)
+            {
+                break;
+            }
+            count += 1;
+            first = r;
+        }
+        let span = last.at - first.at;
+        let rise = last.used - first.used;
+        if count >= 4 && span >= DAY && rise >= 2. {
+            result.daily_rate = Some(rise * DAY as f64 / span as f64);
+            let seconds = left * span as f64 / rise;
+            if seconds < until as f64 {
+                let end = last.at.saturating_add(seconds as i64);
+                if end <= now {
+                    return None;
+                }
+                result.runs_out = Some(end);
+            }
+        }
+        Some(result)
     }
 }
 
@@ -182,4 +257,31 @@ mod tests {
         }
         assert_eq!(meter.samples[&10080].len(), 601);
     }
+}
+
+#[test]
+fn weekly_pace_uses_elapsed_time_and_rejects_stale_or_changed_cycles() {
+    let mut meter = Meter::default();
+    let mut shard = Meter::default();
+    let event = |at, used, reset| Reading {
+        at,
+        used,
+        reset,
+        minutes: 10080,
+    };
+    for (t, u) in [(86400, 30.), (43200, 18.), (0, 10.), (3600, 12.)] {
+        shard.ingest(event(t, u, 604800), 90000);
+    }
+    meter.merge(shard);
+    let f = meter.forecast(86400).unwrap();
+    assert_eq!(f.daily_rate, Some(20.));
+    assert_eq!(f.runs_out, Some(388800));
+    assert!(meter.forecast(120000).is_none());
+    meter.ingest(event(172800, 31., 604800), 172800);
+    assert_eq!(meter.forecast(172800).unwrap().runs_out, None);
+    meter.ingest(event(176400, 1., 604800), 176400);
+    assert_eq!(meter.forecast(176400).unwrap().daily_rate, None);
+    meter.ingest(event(180000, 20., 700000), 180000);
+    assert_eq!(meter.forecast(180000).unwrap().daily_rate, None);
+    assert!(meter.forecast(700000).is_none());
 }

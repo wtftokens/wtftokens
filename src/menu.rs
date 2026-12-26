@@ -11,9 +11,17 @@ struct Chat {
     reused: u64,
     helpers: u64,
     active: bool,
+    retries: usize,
+    peak: u64,
+    peak_at: i64,
+    helper_peak: bool,
 }
 
-pub fn send(h: History, windows: Vec<Status>) -> io::Result<()> {
+pub fn send(
+    h: History,
+    windows: Vec<Status>,
+    forecast: Option<wtftokens::Forecast>,
+) -> io::Result<()> {
     let index: HashMap<_, _> = h.sessions.iter().map(|t| (t.label, t)).collect();
     let mut chats = HashMap::new();
     let mut alerts = Vec::new();
@@ -34,6 +42,11 @@ pub fn send(h: History, windows: Vec<Status>) -> io::Result<()> {
             ..Default::default()
         });
         chat.active |= t.active;
+        chat.retries += t.retries;
+        if t.peak > (chat.peak, chat.peak_at) {
+            (chat.peak, chat.peak_at) = t.peak;
+            chat.helper_peak = t.label != root.label;
+        }
         if let Some(tokens) = t.tokens {
             let work = tokens.total - tokens.cached_input;
             chat.work += work;
@@ -45,7 +58,7 @@ pub fn send(h: History, windows: Vec<Status>) -> io::Result<()> {
     }
     let mut chats: Vec<_> = chats
         .into_values()
-        .filter(|c| c.work + c.reused > 0)
+        .filter(|c| c.work + c.reused > 0 || c.retries > 0)
         .collect();
     chats.sort_by_key(|c| std::cmp::Reverse((c.work, c.started)));
     let partial = h.skipped_records + h.read_errors + h.unidentified_files + h.conflicts > 0
@@ -55,7 +68,7 @@ pub fn send(h: History, windows: Vec<Status>) -> io::Result<()> {
     serde_json::to_writer(
         io::stdout().lock(),
         &serde_json::json!({
-            "windows":windows,"chats":chats,"alerts":alerts,"partial":partial,
+            "forecast":forecast,"windows":windows,"chats":chats,"alerts":alerts,"partial":partial,
             "active":h.sessions.iter().filter(|t|t.active).count()
         }),
     )?;

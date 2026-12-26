@@ -82,7 +82,13 @@ impl Reader {
         now: i64,
         period: crate::sessions::report::Period,
     ) -> crate::sessions::report::History {
-        let rows = self.sessions(now);
+        let range = match &period {
+            crate::sessions::report::Period::Local(r) => Some(r),
+            _ => None,
+        };
+        let rows = self
+            .index
+            .reconstruct(range, self.cursors.values().map(|c| &c.trace), now);
         crate::sessions::report::build(
             rows,
             &self.index,
@@ -96,7 +102,7 @@ impl Reader {
 
     pub fn sessions(&mut self, now: i64) -> Vec<Session> {
         self.index
-            .reconstruct(self.cursors.values().map(|cursor| &cursor.trace), now)
+            .reconstruct(None, self.cursors.values().map(|cursor| &cursor.trace), now)
     }
 
     pub fn scan(&mut self, root: &Path, meter: &mut Meter, now: i64) -> io::Result<()> {

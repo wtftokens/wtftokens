@@ -141,3 +141,21 @@ input minus cached input plus output. Each resolved descendant contributes
 once to its root chat and the helper subset. Unresolved threads stand alone.
 Account readings and alerts remain live across date selections. A fast-use
 hint follows the standard 50,000 threshold independent of watch overrides.
+
+## Weekly forecast and review
+
+The meter retains the last weekly reading per 15-minute interval (673
+buckets maximum), merging by observation time, usage and reset. Work back
+from the latest reading until a reset shifts by over 60 seconds, a usage
+decrease appears or the weekly boundary is reached. Require four occupied
+intervals, at least 24 hours and two percentage points of change. Project
+the observed difference over elapsed time, including idle time. Suppress
+stale (>6 hours), expired and already-passed projections. Divide remaining
+allowance by days to reset at the last reading for the daily guide when
+at least a day remains. The projection assumes unchanged average use.
+
+Menu review counts a retry episode on the first qualifying third failure.
+For each thread, sort period-filtered deduplicated responses and sum fresh
+tokens in a trailing five-minute window, excluding the left boundary.
+Pick the largest single-thread peak per root chat, never adding simultaneous
+peaks across helpers. Live warnings remain independent of the date filter.
