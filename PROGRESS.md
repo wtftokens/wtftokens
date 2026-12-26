@@ -69,3 +69,11 @@ No app artifact was published.
 Added an annotated menu bar example beside the installation steps.
 It uses the app’s W mark and a synthetic preview of the open menu.
 Verified the image dimensions and README link. Icon order varies by Mac.
+
+## Alerts and Away Mode walkthrough
+
+Expanded the README tour to five scenes with synthetic activity. Added
+alert examples, settings, the return report inside Recent alerts and
+the repeated failure review. Checked local links and decoded all nine
+media files. Formatting, strict Clippy, Rust and Python tests, synthetic
+replay, audit and deny passed. No app code or release artifacts changed.

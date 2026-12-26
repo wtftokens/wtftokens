@@ -1,22 +1,90 @@
 <h1 align="center">wtftokens</h1>
 
 <p align="center">
-  <strong>Where did my Codex or Claude Code usage go?</strong><br>
-  See what’s left, find your busiest chats, and catch repeated failures from your Mac’s menu bar.
+  <strong>Know when Codex or Claude Code is using more than you expected.</strong><br>
+  Get a warning while you work, see what kept running while you were away,<br>
+  and check whether your weekly allowance will last.
 </p>
 
 <p align="center">
   <a href="#install-on-your-mac">Install on your Mac</a> ·
-  <a href="#find-your-busiest-chat">Explore the app</a> ·
-  <a href="PRIVACY.md">Privacy</a> ·
-  <a href="docs/GUIDE.md#build-the-mac-app">Build from source</a>
+  <a href="#catch-a-spike-while-you-work">Alerts</a> ·
+  <a href="#away-mode">Away Mode</a> ·
+  <a href="#will-your-allowance-last">Forecasts</a> ·
+  <a href="#find-your-busiest-chat">Chat history</a> ·
+  <a href="PRIVACY.md">Privacy</a>
 </p>
 
-![13-second demo with sample data. A forecast warns that the weekly limit may run out early. Garden planner used 73,000 of 100,000 fresh tokens on this Mac. The same step failed repeatedly in that chat.](docs/images/tour.gif)
+![22-second tour. A banner flags a busy chat. Away Mode reports repeated failures. The weekly forecast warns of an early limit, and the usage report shows which chat to check.](docs/images/tour.gif)
 
-You step away for lunch. When you come back, your weekly allowance has dropped. Was it the chat you left running, a helper it started, or something on another device?
+You ask Codex to fix one thing, switch to another window, and forget about it. An hour later, your limit is almost gone. Did the work finish? Is the chat still trying the same step?
 
-Click the **W** near the clock. wtftokens shows which chats were busy while your allowance fell. If Codex kept trying the same failed step, you’ll know where to look before asking it to try again.
+**wtftokens lives in your Mac’s menu bar.** It watches the activity Codex and Claude Code save on this Mac. You can close the menu and keep working. The W stays near the clock and can alert you when something needs a look.
+
+*The examples below use fictional chats and sample readings. The [Mac installer](#install-on-your-mac) is in private beta. You can also [build the app from source](docs/GUIDE.md#build-the-mac-app).*
+
+## Catch a spike while you work
+
+<p align="center"><img src="docs/images/alerts.png" width="402" alt="Two example banners. Garden planner used 65K tokens in five minutes. In a separate example, the five-hour allowance fell seven points with no matching work on this Mac."></p>
+
+An alert appears under the W for ten seconds. What you do next depends on what it says.
+
+| What you see | What it means | What you can do |
+| --- | --- | --- |
+| **Above usual** | Garden planner used 65,000 tokens in five minutes. That’s unusually busy for your recent work. | Click **Open chat** to check progress. If the chat can’t open directly, review its activity in wtftokens. |
+| **No matching work** | Your allowance fell while this Mac looked idle. Another device or a gap in the records could explain it. | Click **Review usage** to see what was active during the drop. |
+| **Weekly · 10% left** | You reached the reminder you chose for this app. | Check the reset time before starting another big task. |
+
+**Try it now.** Open **W → Settings → Preview bar** to see a sample alert. Under **Heavy chat or helper use**, turn on **Smart alerts** so wtftokens can learn what’s typical for you. Enable **Include Claude Code** to monitor both apps. **Unexplained drops** also needs a limit reminder turned on for the window you want to watch.
+
+## Away Mode
+
+You leave two chats running while you get lunch. When you return, you want to know whether either one needs your attention.
+
+<p align="center">
+  <img src="docs/images/settings.png" width="45%" alt="Settings with Away Mode on and separate Codex reminders at 10% left for five hours and 25% left for the week.">
+  &nbsp;
+  <img src="docs/images/history.png" width="45%" alt="Recent alerts shows two chats active while away. Garden planner was flagged for repeated failures. Below are a chat mute button and a Claude Code weekly reminder.">
+</p>
+
+1. **Before you leave**, turn on **W → Settings → Away Mode**. It starts checking after ten minutes without keyboard or mouse activity. Leave the W running.
+2. **When you return**, click the **bell**. Under **While you were away**, you can see how many chats were active and which ones showed sustained high usage or repeated Codex failures.
+3. **In this example**, two chats were active. Only Garden planner was flagged. Check its failed step before asking Codex to continue.
+
+**Away Mode only reports what it found.** It never pauses a chat or sends it a message. That’s what “Test only” means in the beta.
+
+Missed a banner? The bell keeps the last five alerts across both apps for up to 24 hours, or until you quit. You can **mute one chat for 30 minutes** and still get reminders about your limits.
+
+## Will your allowance last?
+
+<p align="center"><img src="docs/images/claude.png" width="374" alt="Claude Code has 73% left for the week and 39% left in the five-hour window. The forecast estimates the weekly limit will run out before reset."></p>
+
+**73% left sounds comfortable.** But at 24% per day, that gives you roughly three days. If your weekly limit resets later than that, you might want to wait until the reset to start a large task. The daily guide shows how much you can use each day to make the remaining allowance last.
+
+- Choose **Codex** or **Claude Code** under the W to see the latest five-hour and weekly readings, when they reset, and when the app last heard from them.
+- Under **Settings → Alerts under the W**, pick a separate reminder for each limit in each app. For example, get a heads-up at **10% left** for five hours and **25% left** for the week.
+- The weekly forecast needs at least a day of readings and enough change to estimate your pace. Claude Code limits require [Connect](#common-questions) on a supported plan.
+
+## Find your busiest chat
+
+<p align="center">
+  <img src="docs/images/usage.png" width="45%" alt="Where did my usage go shows a drop from 81% to 73% remaining, with Garden planner using 73K fresh tokens and Summer trip using 27K.">
+  &nbsp;
+  <img src="docs/images/review.png" width="45%" alt="What’s wasting my tokens shows one retry loop in Garden planner and a five-minute peak of 65K tokens.">
+</p>
+
+**Where did my usage go?** Select **Recent** to investigate a drop, or compare **Today**, **Yesterday** and **All time**. Expand a chat to separate its own work from work it handed to helpers. In this example, Garden planner accounted for 73,000 of the 100,000 fresh tokens recorded on this Mac.
+
+**What’s wasting my tokens?** A busy chat can be doing useful work. Here, the stronger clue is that Codex failed at the same step at least three times in two minutes. Open the conversation and check the error before retrying.
+
+<details>
+<summary>What’s a token, and why are there two percentages?</summary>
+
+Tokens are small pieces of text the AI reads or writes. Fresh tokens count new input and replies. Text the AI reused is shown separately.
+
+Your weekly allowance fell from 81% to 73% across the account. Garden planner’s 73% share is a separate measurement of the work recorded on this Mac. The matching numbers are a coincidence. The provider doesn’t tell wtftokens exactly how much of your allowance each chat used.
+
+</details>
 
 ## Install on your Mac
 
@@ -39,31 +107,6 @@ No Terminal or wtftokens account needed. If you received a beta installer, you�
 <p align="center"><img src="docs/images/setup.png" width="430" alt="First launch with optional switches for opening at login, showing chat names and enabling alerts. Open my menu is at the bottom."></p>
 
 </details>
-
-## Find your busiest chat
-
-<p align="center">
-  <img src="docs/images/claude.png" width="43%" alt="Claude Code overview showing 73% left for the week, 39% left for five hours, and a forecast warning.">
-  &nbsp;&nbsp;
-  <img src="docs/images/usage.png" width="43%" alt="Codex activity over 30 minutes. Weekly allowance fell from 81% to 73%. Garden planner used 73K fresh tokens and Summer trip used 27K.">
-</p>
-
-*Example screens use fictional chats and usage readings.*
-
-1. **Check your limits.** Click the W and choose **Codex** or **Claude Code**. See when your limits reset and, once there’s enough history, whether your weekly allowance is likely to last.
-2. **Open “Where did my usage go?”** Choose **Recent** to investigate a drop or **Today** to see the whole day. Expand a chat to see how much work came from helpers it started.
-3. **Open “What’s wasting my tokens?”** Look for repeated Codex failures or a sudden burst of activity. A big task can use a lot of tokens even when everything is working.
-
-**How to read the numbers**<br>
-Tokens are small pieces of text the AI reads or writes. In the example, Garden planner used 73% of the new input and replies recorded on this Mac. That’s different from the 73% of weekly allowance left on the account. Providers don’t tell wtftokens exactly how much of your limit each chat used.
-
-## Get a heads-up before you run out
-
-In **W → Settings**, choose how much you want left when an alert appears. For example, set a reminder at **10% left** for the five-hour limit and **25% left** for the week. You can choose different reminders for each app.
-
-- **Smart alerts** flag unusually busy chats. Click a chat alert to reopen the conversation where supported. The bell keeps recent alerts.
-- **Away Mode** shows what kept running while you were away. You decide whether to stop anything.
-- **Unexplained drops** flag a falling allowance when this Mac looks idle. Another device or missing activity records could explain it.
 
 ## Common questions
 
