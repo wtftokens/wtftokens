@@ -251,6 +251,7 @@ pub fn history(
     });
     let mut index = Index::default();
     let rows = index.reconstruct(None, data.traces.values(), now);
+    let local = range.is_some();
     let period = range.map_or(report::Period::Day(day), report::Period::Local);
     let mut h = report::build(
         rows,
@@ -261,6 +262,9 @@ pub fn history(
         data.errors,
         0,
     );
+    if local {
+        index.link_targets(files.iter().map(|f| f.0.as_path()), &mut h);
+    }
     let mut labels: HashMap<_, _> = data
         .titles
         .into_iter()

@@ -12,9 +12,10 @@ pub struct Reading {
 
 #[derive(Default)]
 pub struct Meter {
+    pub(crate) compare: bool,
     thresholds: Thresholds,
     weekly: BTreeMap<i64, Reading>,
-    // One sample per second, bounded by the ten-minute alert horizon.
+    // One sample per second, bounded by the one-hour comparison horizon.
     samples: BTreeMap<u32, BTreeMap<i64, Reading>>,
 }
 
@@ -29,7 +30,8 @@ pub struct Status {
     pub warning: Option<&'static str>,
 }
 
-const HISTORY_SECONDS: i64 = 600;
+const HISTORY_SECONDS: i64 = 3600;
+const ALERT_SECONDS: i64 = 600;
 const RESET_JITTER_SECONDS: u64 = 60;
 
 impl Status {
@@ -40,6 +42,9 @@ impl Status {
 const MAX_AGE_SECONDS: i64 = 120;
 
 impl Meter {
+    pub fn enable_comparison(&mut self) {
+        self.compare = true;
+    }
     pub fn with_thresholds(thresholds: Thresholds) -> Self {
         Self {
             thresholds,
@@ -47,7 +52,7 @@ impl Meter {
         }
     }
 
-    // Each shard already validated event times. Its last ten minutes contain
+    // Each shard already validated event times. Its last hour contains
     // every sample that could survive the combined history cutoff.
     pub(crate) fn merge(&mut self, other: Self) {
         for reading in other.weekly.into_values() {
@@ -77,13 +82,46 @@ impl Meter {
             *entry = reading;
         }
         if let Some((&latest, _)) = history.last_key_value() {
-            while history
-                .first_key_value()
-                .is_some_and(|(&t, _)| t < latest.saturating_sub(HISTORY_SECONDS))
-            {
+            while history.first_key_value().is_some_and(|(&t, _)| {
+                t < latest.saturating_sub(if self.compare {
+                    HISTORY_SECONDS
+                } else {
+                    ALERT_SECONDS
+                })
+            }) {
                 history.pop_first();
             }
         }
+    }
+
+    /// A single observed interval for a matching local usage report.
+    /// Prefer weekly movement, then short-window movement, then a flat pair.
+    pub fn comparison(&self, now: i64) -> Option<[Reading; 2]> {
+        self.samples
+            .values()
+            .filter_map(|samples| {
+                let last = *samples.range(..=now).next_back()?.1;
+                if last.reset <= now || last.at < now.saturating_sub(1800) {
+                    return None;
+                }
+                let mut first = last;
+                for &older in samples
+                    .range(now.saturating_sub(HISTORY_SECONDS)..last.at)
+                    .rev()
+                    .map(|(_, v)| v)
+                {
+                    if older.reset.abs_diff(last.reset) > RESET_JITTER_SECONDS
+                        || older.reset <= last.at
+                        || older.used > first.used
+                        || first.at - older.at > 1800
+                    {
+                        break;
+                    }
+                    first = older;
+                }
+                (first.at < last.at).then_some([first, last])
+            })
+            .max_by_key(|[first, last]| (last.used > first.used, last.minutes))
     }
 
     pub fn status(&self, now: i64) -> Vec<Status> {
@@ -94,7 +132,8 @@ impl Meter {
                 let mut first = reading;
                 for candidate in history.range(..=now).rev().map(|(_, r)| r) {
                     // Reset estimates can jitter by seconds even within one window.
-                    if candidate.reset.abs_diff(reading.reset) > RESET_JITTER_SECONDS
+                    if candidate.at < reading.at.saturating_sub(ALERT_SECONDS)
+                        || candidate.reset.abs_diff(reading.reset) > RESET_JITTER_SECONDS
                         || candidate.reset <= reading.at
                         || candidate.used > first.used
                     {
@@ -284,4 +323,34 @@ fn weekly_pace_uses_elapsed_time_and_rejects_stale_or_changed_cycles() {
     meter.ingest(event(180000, 20., 700000), 180000);
     assert_eq!(meter.forecast(180000).unwrap().daily_rate, None);
     assert!(meter.forecast(700000).is_none());
+}
+
+#[test]
+fn local_comparison_stays_inside_one_fresh_window() {
+    let mut meter = Meter::default();
+    meter.enable_comparison();
+    let r = |at, used, reset| Reading {
+        at,
+        used,
+        reset,
+        minutes: 10080,
+    };
+    for row in [
+        r(900, 10., 9900),
+        r(1200, 15., 10000),
+        r(2600, 19., 10002),
+        r(3900, 20., 10000),
+    ] {
+        meter.ingest(row, 4000);
+    }
+    let pair = meter.comparison(4000).unwrap();
+    assert_eq!((pair[0].at, pair[1].at), (1200, 3900));
+    assert_eq!(meter.status(4000)[0].rise_points, 0.);
+    assert!(meter.comparison(5900).is_none());
+    meter.ingest(r(3950, 5., 10000), 4000);
+    assert!(meter.comparison(4000).is_none());
+    meter.ingest(r(3960, 6., 15000), 4000);
+    assert!(meter.comparison(4000).is_none());
+    meter.ingest(r(6200, 9., 15000), 6200);
+    assert!(meter.comparison(6200).is_none());
 }

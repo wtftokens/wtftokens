@@ -346,6 +346,29 @@ pub(crate) struct Index {
 }
 
 impl Index {
+    pub(crate) fn link_targets<'a>(
+        &self,
+        paths: impl Iterator<Item = &'a std::path::Path>,
+        history: &mut report::History,
+    ) {
+        let mut roots: HashMap<_, _> = history
+            .sessions
+            .iter_mut()
+            .filter(|r| r.depth == Some(0) && !r.partial)
+            .map(|r| (r.label, r))
+            .collect();
+        for path in paths {
+            if let Some(stem) = path.file_stem().and_then(|s| s.to_str())
+                && let Some(id) = stem.get(stem.len().saturating_sub(36)..)
+                && let Some(&label) = self.labels.get(&KEYS.hash_one(id))
+                && self.matches_uuid(label, id)
+                && let Some(row) = roots.get_mut(&label)
+            {
+                row.destination = Some(id.to_owned());
+            }
+        }
+    }
+
     pub(crate) fn matches_uuid(&self, label: usize, id: &str) -> bool {
         id.len() == 36
             && id.bytes().enumerate().all(|(i, c)| {

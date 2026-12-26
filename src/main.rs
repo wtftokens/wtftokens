@@ -58,6 +58,10 @@ enum Command {
     },
     #[command(hide = true)]
     Menu {
+        #[arg(long)]
+        recent: bool,
+        #[arg(long)]
+        chat_links: bool,
         since: i64,
         until: i64,
         #[arg(long)]
@@ -200,6 +204,16 @@ fn unix_time() -> i64 {
 
 fn main() -> io::Result<()> {
     let args = Args::parse();
+    if matches!(
+        args.command,
+        Some(Command::Menu {
+            chat_links: true,
+            ..
+        })
+    ) && io::stdout().is_terminal()
+    {
+        return Err(io::Error::other("chat links require a private menu pipe"));
+    }
     let use_claude = matches!(
         args.command,
         Some(Command::Menu { claude: true, .. } | Command::Report { claude: true, .. })
@@ -247,6 +261,8 @@ fn main() -> io::Result<()> {
                 until,
                 titles,
                 quota_input,
+                recent,
+                chat_links,
                 ..
             }) => {
                 let meter = if quota_input {
@@ -254,8 +270,11 @@ fn main() -> io::Result<()> {
                 } else {
                     Meter::default()
                 };
+                let pair = if recent { meter.comparison(now) } else { None };
                 menu::send(
-                    read(None, Some(since..until), titles)?,
+                    read(None, Some(menu::interval(pair, since, until)), titles)?,
+                    pair,
+                    chat_links,
                     meter.status(now),
                     meter.forecast(now),
                 )
@@ -269,6 +288,9 @@ fn main() -> io::Result<()> {
     let thresholds = Thresholds::new(args.warn_at, args.critical_at, args.rapid_points)
         .map_err(|message| io::Error::new(io::ErrorKind::InvalidInput, message))?;
     let mut meter = Meter::with_thresholds(thresholds);
+    if matches!(args.command, Some(Command::Menu { recent: true, .. })) {
+        meter.enable_comparison();
+    }
 
     let interactive = !args.json
         && !args.plain
@@ -346,15 +368,24 @@ fn main() -> io::Result<()> {
             since,
             until,
             titles,
+            recent,
+            chat_links,
             ..
         }) = args.command
         {
             let now = unix_time();
-            let mut history = reader.menu_history(now, since..until);
+            let pair = if recent { meter.comparison(now) } else { None };
+            let mut history = reader.menu_history(now, menu::interval(pair, since, until));
             if titles && let Some(parent) = root.parent() {
                 reader.add_titles(&mut history, &parent.join("session_index.jsonl"));
             }
-            return menu::send(history, meter.status(now), meter.forecast(now));
+            return menu::send(
+                history,
+                pair,
+                chat_links,
+                meter.status(now),
+                meter.forecast(now),
+            );
         }
         if let Some(Command::Report { by, day, .. }) = args.command {
             return history::display(reader.history(unix_time(), day), by, args.json);

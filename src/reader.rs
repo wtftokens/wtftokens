@@ -74,7 +74,10 @@ impl Reader {
         now: i64,
         range: std::ops::Range<i64>,
     ) -> crate::sessions::report::History {
-        self.period(now, crate::sessions::report::Period::Local(range))
+        let mut h = self.period(now, crate::sessions::report::Period::Local(range));
+        self.index
+            .link_targets(self.cursors.keys().map(|p| p.as_path()), &mut h);
+        h
     }
 
     fn period(
@@ -146,6 +149,7 @@ impl Reader {
                 main = std::mem::take(&mut groups[0]);
             }
             std::thread::scope(|scope| -> io::Result<()> {
+                let compare = meter.compare;
                 let mut workers = Vec::new();
                 for group in groups.into_iter().filter(|g| !g.is_empty()) {
                     workers.push(std::thread::Builder::new().spawn_scoped(scope, move || {
@@ -154,6 +158,7 @@ impl Reader {
                             ..Reader::default()
                         };
                         let mut partial = Meter::default();
+                        partial.compare = compare;
                         reader.consume(group, &mut partial, clock);
                         (reader, partial)
                     })?);
@@ -313,6 +318,7 @@ impl Scan<'_> {
             return Err(io::Error::other("file changed during scan"));
         }
         let now = self.now;
+        let compare = self.meter.compare;
         let read_part = |input, start, end| -> io::Result<_> {
             let mut part = Cursor {
                 offset: start,
@@ -320,6 +326,7 @@ impl Scan<'_> {
                 ..Cursor::default()
             };
             let mut meter = Meter::default();
+            meter.compare = compare;
             let mut skipped = 0;
             let mut oversized = 0;
             Scan {

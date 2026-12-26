@@ -1,4 +1,4 @@
-//! Private one-shot pipe to the native menu. No provider identifiers.
+//! Private one-shot pipe to the native menu. Validated chat links are opt-in.
 use serde::Serialize;
 use std::{collections::HashMap, io};
 use wtftokens::{Status, sessions::report::History};
@@ -7,6 +7,8 @@ use wtftokens::{Status, sessions::report::History};
 struct Chat {
     project: Option<String>,
     title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    destination: Option<String>,
     started: i64,
     work: u64,
     reused: u64,
@@ -20,6 +22,8 @@ struct Chat {
 
 pub fn send(
     h: History,
+    comparison: Option<[wtftokens::Reading; 2]>,
+    links: bool,
     windows: Vec<Status>,
     forecast: Option<wtftokens::Forecast>,
 ) -> io::Result<()> {
@@ -40,6 +44,11 @@ pub fn send(
         let chat = chats.entry(root.label).or_insert_with(|| Chat {
             project: root.project.clone(),
             title: root.title.clone(),
+            destination: if links {
+                root.destination.clone()
+            } else {
+                None
+            },
             started: root.started,
             ..Default::default()
         });
@@ -70,7 +79,7 @@ pub fn send(
     serde_json::to_writer(
         io::stdout().lock(),
         &serde_json::json!({
-            "forecast":forecast,"windows":windows,"chats":chats,"alerts":alerts,"partial":partial,
+            "comparison":comparison,"forecast":forecast,"windows":windows,"chats":chats,"alerts":alerts,"partial":partial,
             "active":h.sessions.iter().filter(|t|t.active).count()
         }),
     )?;
@@ -80,6 +89,7 @@ pub fn send(
 // The app supplies a private, numeric snapshot. Never read provider credentials.
 pub fn quota(input: impl io::Read, now: i64) -> wtftokens::Meter {
     let mut meter = wtftokens::Meter::default();
+    meter.enable_comparison();
     let Ok(samples) = serde_json::from_reader::<_, Vec<wtftokens::Reading>>(input.take(131072))
     else {
         return meter;
@@ -112,4 +122,16 @@ fn claude_quota_is_independent_of_chat_volume() {
     assert!(meter.forecast(now + 21601).is_none());
     assert!(meter.status(now + 200000).iter().all(|s| s.expired));
     assert!(quota(&b"broken"[..], now).status(now).is_empty());
+}
+
+pub fn interval(
+    comparison: Option<[wtftokens::Reading; 2]>,
+    since: i64,
+    until: i64,
+) -> std::ops::Range<i64> {
+    // Readings include the completed second. Count records after the first
+    // observation through the last, including its second exactly once.
+    comparison.map_or(since..until, |[a, b]| {
+        a.at.saturating_add(1)..b.at.saturating_add(1)
+    })
 }

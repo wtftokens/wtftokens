@@ -32,6 +32,8 @@ pub struct Thread {
     #[serde(skip)]
     pub title: Option<String>,
     #[serde(skip)]
+    pub destination: Option<String>,
+    #[serde(skip)]
     pub started: i64,
     #[serde(skip)]
     pub active: bool,
@@ -107,6 +109,7 @@ pub(crate) fn build<'a>(
                     peak: (0, 0),
                     project: None,
                     title: None,
+                    destination: None,
                     started: 0,
                     active: s.state == "active",
                     issue: match s.warning() {
