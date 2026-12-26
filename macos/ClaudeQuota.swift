@@ -16,16 +16,25 @@ struct ClaudeQuota {
     }
     enum State { case off, connected, custom, unavailable }
 
+    // Refuse symlinks, FIFOs and devices before reading. Bound reads even
+    // when another process appends after the descriptor was opened.
+    private func regular(_ url: URL, limit: Int) throws -> FileHandle? {
+        let fd = open(url.path, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW)
+        if fd < 0 && errno == ENOENT { return nil }
+        guard fd >= 0 else { throw CocoaError(.fileReadUnknown) }
+        let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        var info = stat()
+        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+              info.st_size <= limit else { throw CocoaError(.fileReadCorruptFile) }
+        return file
+    }
+
     private func config() throws -> (Data?, [String: Any]) {
-        let fm = FileManager.default
-        guard fm.fileExists(atPath: settings.path) else {
-            if (try? fm.destinationOfSymbolicLink(atPath: settings.path)) != nil { throw CocoaError(.fileReadUnknown) }
-            return (nil, [:])
+        let limit = 1_048_576
+        guard let file = try regular(settings, limit: limit) else { return (nil, [:]) }
+        guard let bytes = try file.read(upToCount: limit + 1), bytes.count <= limit else {
+            throw CocoaError(.fileReadCorruptFile)
         }
-        let attrs = try fm.attributesOfItem(atPath: settings.path)
-        guard attrs[.type] as? FileAttributeType == .typeRegular,
-              let size = attrs[.size] as? Int, size <= 1048576 else { throw CocoaError(.fileReadUnknown) }
-        let bytes = try Data(contentsOf: settings)
         guard let object = try JSONSerialization.jsonObject(with: bytes) as? [String: Any] else {
             throw CocoaError(.fileReadCorruptFile)
         }
@@ -58,14 +67,16 @@ struct ClaudeQuota {
             object["statusLine"] = on ? line : nil
             let bytes = try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
             guard try config().0 == original else { throw CocoaError(.fileWriteUnknown) }
-            if FileManager.default.fileExists(atPath: history.path) { try FileManager.default.removeItem(at: history) }
+            if try regular(history, limit: 131072) != nil && unlink(history.path) != 0 {
+                throw CocoaError(.fileWriteUnknown)
+            }
             try bytes.write(to: settings, options: original == nil ? .withoutOverwriting : .atomic)
         }
     }
 
     func input() -> FileHandle? {
         guard state == .connected else { return nil }
-        return try? FileHandle(forReadingFrom: history)
+        return try? regular(history, limit: 131072)
     }
 
     private struct Payload: Decodable {
@@ -109,7 +120,7 @@ struct ClaudeQuota {
         try locked {
             guard state == .connected else { return }
             var rows = [Sample]()
-            if let file = try? FileHandle(forReadingFrom: history),
+            if let file = try regular(history, limit: 131072),
                let bytes = try file.read(upToCount: 131072) {
                 rows = (try? decoder.decode([Sample].self, from: bytes)) ?? []
             }

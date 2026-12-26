@@ -501,10 +501,11 @@ dependencies = [
 
 [[package]]
 name = "wtftokens"
-version = "0.1.0-beta.7"
+version = "0.1.0-beta.8"
 dependencies = [
  "clap",
  "crossterm",
+ "libc",
  "memchr",
  "serde",
  "serde_json",

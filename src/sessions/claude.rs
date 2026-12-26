@@ -127,7 +127,7 @@ impl FileData {
 
 fn parse(path: &Path, now: i64, titles: bool) -> io::Result<FileData> {
     const LIMIT: u64 = 1024 * 1024;
-    let f = fs::File::open(path)?;
+    let f = crate::reader::open_regular(path)?;
     let size = f.metadata()?.len();
     let mut input = BufReader::with_capacity(128 * 1024, f.take(size));
     let mut data = FileData::default();

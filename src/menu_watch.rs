@@ -1,6 +1,7 @@
 // Private pipe to the W menu. A heartbeat also detects a closed parent pipe.
 use crate::{alerts::Bursts, claude_dir, unix_time};
 use std::{
+    collections::HashMap,
     io::{self, Write},
     path::Path,
     time::{Duration, Instant},
@@ -15,6 +16,18 @@ use wtftokens::{
     },
 };
 
+fn root_session<'a>(row: &'a Session, index: &HashMap<usize, &'a Session>) -> &'a Session {
+    let mut root = row;
+    while let Some(parent) = root.parent.and_then(|id| index.get(&id))
+        && root
+            .depth
+            .is_some_and(|depth| depth > 0 && parent.depth == Some(depth - 1))
+    {
+        root = parent;
+    }
+    root
+}
+
 // Only include newly triggered rows. A previous, larger burst must never
 // supply the title or destination for another chat's crossing.
 fn peaks(
@@ -26,7 +39,6 @@ fn peaks(
     profile: Option<Pattern>,
     resolve: impl Fn(usize, bool) -> (Option<String>, Option<String>),
 ) -> serde_json::Value {
-    use std::collections::HashMap;
     let hot: Vec<_> = rows
         .iter()
         .filter(|r| {
@@ -63,14 +75,7 @@ fn peaks(
     let mut seen = std::collections::HashSet::new();
     let mut targets = Vec::new();
     for row in alerts {
-        let mut root = row;
-        while let Some(parent) = root.parent.and_then(|id| index.get(&id))
-            && root
-                .depth
-                .is_some_and(|depth| depth > 0 && parent.depth == Some(depth - 1))
-        {
-            root = parent;
-        }
+        let root = root_session(row, &index);
         if !seen.insert(root.label) {
             continue;
         }
@@ -101,20 +106,21 @@ fn observations(
     floor: u64,
     title: impl Fn(usize) -> Option<String>,
 ) -> serde_json::Value {
-    let index: std::collections::HashMap<_, _> = rows.iter().map(|r| (r.label, r)).collect();
+    let mut index = None;
+    let mut names = HashMap::new();
     let mut result = Vec::new();
     for row in rows {
         let (Some(at), Some(tokens)) = (row.response_at, row.recent_work) else {
             continue;
         };
-        let mut root = row;
-        while let Some(parent) = root.parent.and_then(|id| index.get(&id))
-            && root
-                .depth
-                .is_some_and(|d| d > 0 && parent.depth == Some(d - 1))
-        {
-            root = parent;
-        }
+        let root = if row.parent.is_some() {
+            root_session(
+                row,
+                index.get_or_insert_with(|| rows.iter().map(|r| (r.label, r)).collect()),
+            )
+        } else {
+            row
+        };
         if root.depth != Some(0) || root.partial || row.partial {
             continue;
         }
@@ -123,7 +129,12 @@ fn observations(
         } else {
             None
         };
-        let name = reason.and_then(|_| title(root.label));
+        let name = reason.and_then(|_| {
+            names
+                .entry(root.label)
+                .or_insert_with(|| title(root.label))
+                .as_ref()
+        });
         result.push(serde_json::json!({"root":root.label, "thread":row.label,
             "at":at, "tokens":tokens, "reason":reason, "title":name}));
     }
@@ -248,8 +259,10 @@ pub fn run(
         if smart {
             frame["activity"] = serde_json::json!({"codex":codex_profile,"claude":claude_profile,"codexIdle":codex_idle,"claudeIdle":claude_idle});
         }
-        writeln!(out, "{frame}")?;
-        out.flush()?;
+        match writeln!(out, "{frame}").and_then(|_| out.flush()) {
+            Err(e) if e.kind() == io::ErrorKind::BrokenPipe => return Ok(()),
+            result => result?,
+        }
         std::thread::sleep(Duration::from_secs(5));
     }
 }

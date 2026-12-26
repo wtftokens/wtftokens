@@ -36,8 +36,7 @@ struct DropDetector {
         }
         for minutes in [300, 10080] {
             let short = minutes == 300
-            let level = claude ? (short ? options.claudeShort : options.claudeWeek)
-                               : (short ? options.codexShort : options.codexWeek)
+            let level = options.threshold(for: provider, minutes: minutes)
             var track = tracks[provider]?[minutes] ?? Track()
             tracks[provider]?[minutes] = nil
             guard level > 0, let r = rows.first(where: { $0.minutes == minutes }),

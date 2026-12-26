@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from watcher import close_pipe
 
 
 def stamp(at):
@@ -48,7 +49,7 @@ with tempfile.TemporaryDirectory() as root:
             assert first["windows"][0]["reading"]["minutes"] == 300
             assert read(process)["claude"] is None
         finally:
-            process.terminate()
+            close_pipe(process)
 print("Menu pipe, mixed providers and sustained alert cooldown passed")
 
 with tempfile.TemporaryDirectory() as root:
@@ -98,5 +99,5 @@ with tempfile.TemporaryDirectory() as root:
                     assert second["codex"] == [dict(id=ids[4], title="Second", helper=False, tokens=51100)]
                     assert second["claude"] is None
             finally:
-                process.terminate()
+                close_pipe(process)
 print("Chat links, private mode, nested helpers and overlapping alerts passed")

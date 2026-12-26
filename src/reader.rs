@@ -46,6 +46,23 @@ fn identity(m: &Metadata) -> (u64, u64) {
     created.map_or((0, 0), |d| (d.as_secs(), u64::from(d.subsec_nanos())))
 }
 
+// Recheck the opened descriptor. A directory entry may have changed
+// since discovery. On Unix never follow a swapped link or wait on a FIFO.
+pub(crate) fn open_regular(path: &Path) -> io::Result<File> {
+    let mut options = File::options();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    let file = options.open(path)?;
+    if !file.metadata()?.is_file() {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    Ok(file)
+}
+
 impl Reader {
     pub fn with_sessions() -> Self {
         Self {
@@ -281,7 +298,7 @@ impl Reader {
             cursor.observed = stamp;
             return Ok(());
         }
-        let file = File::open(path)?;
+        let file = open_regular(path)?;
         if identity(&file.metadata()?) != id {
             return Err(io::Error::other("file changed during scan"));
         }
@@ -341,7 +358,7 @@ impl Scan<'_> {
         if skipped == 0 || skipped == PROBE_LIMIT || split >= len {
             return self.read(file, len, cursor);
         }
-        let second = File::open(path)?;
+        let second = open_regular(path)?;
         if identity(&second.metadata()?) != cursor.identity {
             return Err(io::Error::other("file changed during scan"));
         }
@@ -533,7 +550,7 @@ impl Reader {
         if !meta.is_file() || meta.len() > LIMIT {
             return;
         }
-        let Ok(file) = File::open(path) else { return };
+        let Ok(file) = open_regular(path) else { return };
         let mut data = Vec::new();
         if file.take(LIMIT + 1).read_to_end(&mut data).is_err() || data.len() as u64 > LIMIT {
             return;
@@ -557,7 +574,27 @@ impl Reader {
 }
 
 pub(crate) fn clean_title(title: &str) -> Option<String> {
-    let clean=title.chars().filter(|c|!c.is_control() && !matches!(c,'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}'|'\u{200e}'|'\u{200f}')).take(120).collect::<String>();
+    let clean = title.chars().filter(|c|!c.is_control() && !matches!(c,'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}'|'\u{200e}'|'\u{200f}')).take(120).collect::<String>();
     let clean = clean.split_whitespace().collect::<Vec<_>>().join(" ");
     (!clean.is_empty()).then_some(clean)
+}
+
+#[cfg(all(test, unix))]
+mod file_tests {
+    use super::*;
+    use std::os::unix::fs::symlink;
+
+    #[test]
+    fn open_rejects_symlinks_and_non_files() -> io::Result<()> {
+        let dir = std::env::temp_dir().join(format!("wtftokens-files-{}", std::process::id()));
+        fs::create_dir(&dir)?;
+        let file = dir.join("record");
+        fs::write(&file, b"{}")?;
+        let link = dir.join("link");
+        symlink(&file, &link)?;
+        assert!(open_regular(&link).is_err());
+        assert!(open_regular(&dir).is_err());
+        assert_eq!(open_regular(&file)?.metadata()?.len(), 2);
+        fs::remove_dir_all(dir)
+    }
 }

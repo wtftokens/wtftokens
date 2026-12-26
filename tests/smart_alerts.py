@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from watcher import close_pipe
 
 
 def stamp(t):
@@ -55,7 +56,7 @@ with tempfile.TemporaryDirectory() as root:
             assert len(frame["codex"]) == 1 and frame["codex"][0]["reason"] == "unusual"
             assert frame["codex"][0]["tokens"] == 150000
         finally:
-            proc.terminate()
+            close_pipe(proc)
     with subprocess.Popen([sys.argv[1], "menu-watch", "--away", "50000"], stdout=subprocess.PIPE,
                           env=dict(os.environ, CODEX_HOME=root, CLAUDE_CONFIG_DIR=root)) as proc:
         try:
@@ -70,7 +71,7 @@ with tempfile.TemporaryDirectory() as root:
                     assert all(row["at"] == now and row["title"] is None and "id" not in row for row in rows)
                     assert [row["reason"] for row in rows if row["reason"]] == (["unusual"] if provider == "codex" else [])
         finally:
-            proc.terminate()
+            close_pipe(proc)
 print("Independent shadow observations across both providers passed")
 print("Separate profiles, single-response suppression and sustained spike passed")
 
@@ -104,5 +105,5 @@ with tempfile.TemporaryDirectory() as root:
             append(5000, 17)
             assert not frame()["activity"]["codexIdle"]
         finally:
-            proc.terminate()
+            close_pipe(proc)
 print("Quota-only update, missing provider and local counter change passed")

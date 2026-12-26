@@ -170,3 +170,46 @@ fn bursts_rearm_independently_after_cooling_down() {
     assert!(!b.check(&[1], t + Duration::from_secs(301)));
     assert!(b.check(&[1, 2], t + Duration::from_secs(302)));
 }
+
+#[cfg(all(test, unix))]
+mod helper_tests {
+    use super::*;
+
+    #[test]
+    fn helper_lifecycle_is_bounded_and_failures_are_visible() -> io::Result<()> {
+        let mut alerts = Alerts::default();
+        alerts.update(&[], &[])?;
+        for (exe, success) in [("/usr/bin/true", true), ("/usr/bin/false", false)] {
+            let mut child = Command::new(exe).spawn()?;
+            child.wait()?;
+            alerts.child = Some((child, Instant::now()));
+            assert_eq!(alerts.update(&[], &[]).is_ok(), success);
+            assert!(alerts.child.is_none());
+        }
+        let mut sleeper = Command::new("/bin/sleep");
+        if !std::path::Path::new("/bin/sleep").exists() {
+            sleeper = Command::new("/usr/bin/sleep");
+        }
+        alerts.child = Some((sleeper.arg("30").spawn()?, Instant::now()));
+        alerts.update(&[], &[])?;
+        alerts.child.as_mut().unwrap().1 -= Duration::from_secs(11);
+        assert_eq!(
+            alerts.update(&[], &[]).unwrap_err().kind(),
+            io::ErrorKind::TimedOut
+        );
+        assert!(alerts.child.is_none());
+        Ok(())
+    }
+
+    #[test]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    fn desktop_helpers_use_fixed_commands_without_launching_them() {
+        for burst in [true, false] {
+            let cmd = desktop_command(burst).unwrap();
+            assert!(std::path::Path::new(cmd.get_program()).is_absolute());
+            assert_eq!(cmd.get_args().len(), 2);
+            let text = cmd.get_args().last().unwrap().to_string_lossy();
+            assert_eq!(text.contains("One chat"), burst);
+        }
+    }
+}
