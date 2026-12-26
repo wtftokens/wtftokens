@@ -1,5 +1,6 @@
 //! Reconstruct Codex threads without retaining commands or exposing identifiers.
 pub mod claude;
+pub mod pattern;
 pub mod report;
 use crate::retries::{Attempt, loops};
 use crate::usage::{Evidence, Responses, Sample};
@@ -124,6 +125,17 @@ impl Payload {
 }
 
 impl Trace {
+    pub(crate) fn snapshot_total(&self) -> u64 {
+        self.snapshot.map_or(0, |(_, n)| n)
+    }
+    pub(crate) fn active_since(&self, cutoff: i64) -> bool {
+        self.last.is_some_and(|at| at.div_euclid(1000) >= cutoff)
+    }
+
+    pub(crate) fn quiet(&self, now: i64) -> bool {
+        !self.active_since(now.saturating_sub(90)) && !self.partial && !self.responses.incomplete()
+    }
+
     pub(crate) fn identified(&self) -> bool {
         self.identity.is_some()
     }

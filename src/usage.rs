@@ -30,7 +30,7 @@ impl Sample {
     fn uncached(self) -> u64 {
         u64::from(self.input - self.cached)
     }
-    fn work(self) -> u64 {
+    pub(crate) fn work(self) -> u64 {
         self.uncached() + u64::from(self.output)
     }
 }

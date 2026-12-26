@@ -296,3 +296,27 @@ memory. Replace prior entries for the same linked chat. Prune after
 24 hours and mark read on opening history. Chat mutes use the provider
 and validated parent ID for 30 minutes. Account alerts have no chat
 target and bypass mutes. Dropping title consent redacts buffered titles.
+
+## Adaptive menu alerts
+
+With menu-watch --smart, compute a provider baseline on startup and
+hourly. For each active UTC five-minute bin keep the peak rolling
+five-minute fresh work of any single thread. Deduplicate responses,
+exclude conflicts and partial traces, and omit the two newest bins.
+Look back 30 days. Reuse Codex cursors and scan recent Claude files
+only for opted-in chat monitoring. The volume gate is the greatest
+of the configured floor, twice the lower median and nearest-rank p95.
+Use at least 100K until 24 active bins span two UTC dates. Require
+three responses over 120 seconds and half the threshold beyond the
+largest. Prioritize failure loops and possible runaway evidence above
+the floor. The W routes additional chat alerts to memory for 15 minutes
+per provider. The independent limit gate retains its reset rules.
+
+DropDetector compares fresh readings for each enabled window while
+local monitoring reports quiet. Require 5 points over at most 900
+seconds in one reset cycle, then wait 60 seconds for late local work.
+Clear on missed polls over 20 seconds, work, missing data, usage decrease,
+reset drift over 60 seconds, limit warning or restart. Only warn with
+a reading at most 120 seconds old. Cool down for one hour per provider.
+This detects a lack of matching evidence. It cannot identify activity
+on another device or translate tokens into subscription percentages.

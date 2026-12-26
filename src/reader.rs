@@ -103,6 +103,33 @@ impl Reader {
         )
     }
 
+    pub fn pattern(&self, now: i64) -> crate::sessions::pattern::Pattern {
+        crate::sessions::pattern::Pattern::learn(self.cursors.values().map(|c| &c.trace), now)
+    }
+
+    pub fn snapshot_total(&self) -> u64 {
+        self.cursors
+            .values()
+            .map(|c| c.trace.snapshot_total())
+            .fold(0, u64::saturating_add)
+    }
+    pub fn quiet(&self, now: i64) -> bool {
+        self.inaccessible == 0
+            && self.cursors.values().any(|c| c.trace.identified())
+            && self.cursors.values().all(|c| {
+                c.observed.is_some_and(|(len, time)| {
+                    time.elapsed().is_ok_and(|age| {
+                        !c.trace.active_since(now.saturating_sub(90))
+                            && (age.as_secs() > 90
+                                || (c.trace.quiet(now)
+                                    && c.trace.identified()
+                                    && c.offset == len
+                                    && !c.discarding))
+                    })
+                })
+            })
+    }
+
     pub fn sessions(&mut self, now: i64) -> Vec<Session> {
         self.index
             .reconstruct(None, self.cursors.values().map(|cursor| &cursor.trace), now)
@@ -251,6 +278,7 @@ impl Reader {
             *cursor = fresh();
         }
         if cursor.offset == meta.len() || (stamp.is_some() && cursor.observed == stamp) {
+            cursor.observed = stamp;
             return Ok(());
         }
         let file = File::open(path)?;

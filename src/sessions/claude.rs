@@ -216,16 +216,13 @@ impl Summary {
     }
 }
 
-pub fn history(
-    dir: &Path,
-    now: i64,
-    day: Option<time::Date>,
-    range: Option<std::ops::Range<i64>>,
-    titles: bool,
-) -> io::Result<report::History> {
+fn load(dir: &Path, now: i64, titles: bool, training: bool) -> io::Result<(Summary, Files)> {
     let mut data = Summary::default();
     let mut files = Vec::new();
     discover(dir, 0, &mut files, &mut data.errors)?;
+    if training {
+        files.retain(|(_, mtime, _)| mtime.elapsed().is_ok_and(|age| age.as_secs() <= 31 * 86400));
+    }
     files.sort_by_key(|f| std::cmp::Reverse(f.2));
     std::thread::scope(|scope| {
         let (tx, rx) = std::sync::mpsc::sync_channel(4);
@@ -249,6 +246,22 @@ pub fn history(
             }
         }
     });
+    Ok((data, files))
+}
+
+pub fn pattern(dir: &Path, now: i64) -> io::Result<super::pattern::Pattern> {
+    let (data, _) = load(dir, now, false, true)?;
+    Ok(super::pattern::Pattern::learn(data.traces.values(), now))
+}
+
+pub fn history(
+    dir: &Path,
+    now: i64,
+    day: Option<time::Date>,
+    range: Option<std::ops::Range<i64>>,
+    titles: bool,
+) -> io::Result<report::History> {
+    let (data, files) = load(dir, now, titles, false)?;
     let mut index = Index::default();
     let rows = index.reconstruct(None, data.traces.values(), now);
     let local = range.is_some();
@@ -280,10 +293,14 @@ pub fn history(
 // counters until the file changes. Do not scan old transcripts on every poll.
 #[derive(Default)]
 pub struct Watcher {
+    quiet: bool,
     cache: HashMap<PathBuf, (SystemTime, u64, FileData)>,
     index: Index,
 }
 impl Watcher {
+    pub fn quiet(&self) -> bool {
+        self.quiet
+    }
     // Resolve a helper through its parent transcript, even if the parent hasn't
     // changed recently enough to be in the live cache.
     pub fn alert_target(
@@ -324,6 +341,7 @@ impl Watcher {
         let mut files = Vec::new();
         let mut data = Summary::default();
         discover(dir, 0, &mut files, &mut data.errors)?;
+        let found = !files.is_empty();
         let mut old = std::mem::take(&mut self.cache);
         for (path, mtime, len) in files {
             if mtime.elapsed().is_ok_and(|age| age.as_secs() > 301) {
@@ -333,12 +351,19 @@ impl Watcher {
                 Some((t, n, f)) if t == mtime && n == len => f,
                 _ => match parse(&path, now, false) {
                     Ok(f) => f,
-                    Err(_) => continue,
+                    Err(_) => {
+                        data.errors += 1;
+                        continue;
+                    }
                 },
             };
             data.add(&file);
             self.cache.insert(path, (mtime, len, file));
         }
+        self.quiet = found
+            && data.errors == 0
+            && data.skipped == 0
+            && data.traces.values().all(|t| t.quiet(now));
         let mut rows = self.index.reconstruct(None, data.traces.values(), now);
         for row in &mut rows {
             row.high_usage = row.recent_work.is_some_and(|n| n >= threshold);

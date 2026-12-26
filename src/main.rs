@@ -43,6 +43,8 @@ struct Args {
 enum Command {
     #[command(hide = true)]
     MenuWatch {
+        #[arg(long, requires = "tokens")]
+        smart: bool,
         #[arg(long)]
         chat_links: bool,
         #[arg(long, requires = "chat_links")]
@@ -229,6 +231,7 @@ fn main() -> io::Result<()> {
         })
         .ok_or_else(|| io::Error::other("set --sessions to a local session directory"))?;
     if let Some(Command::MenuWatch {
+        smart,
         chat_links,
         titles,
         codex_limits,
@@ -247,6 +250,7 @@ fn main() -> io::Result<()> {
             sustained,
             tokens,
             chat_links.then_some(titles),
+            smart,
         );
     }
     if use_claude {
