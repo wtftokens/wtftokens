@@ -18,7 +18,7 @@ No Terminal or separate runtime is needed. You can finish before starting
 your first local chat. Once either app has saved activity, refresh the menu and
 enable any alerts you want in Settings. Existing users keep their settings.
 
-If the developer cannot be verified, read [Apple’s guide](https://support.apple.com/en-us/102445)
+If the developer cannot be verified, see the [first-launch screenshots](FIRST-LAUNCH.md)
 before proceeding. Never disable system protections. Stop if the file may
 be unsafe. If you already have an older version, quit it from the W menu
 before replacing it in the same Applications folder.

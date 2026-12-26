@@ -98,3 +98,12 @@ Gatekeeper rejected the ad hoc app. No system protections changed.
 A real browser download on a separate Mac, first-run approval and the
 full GUI upgrade with saved preferences remain untested. Hosted CI and
 GitHub asset verification are pending. Keep private until approved.
+
+## First-launch visual guide
+
+Added a guide linked from the README, draft Beta 9 release notes and full
+guide. It references Apple’s example verification dialog and system
+settings screenshots and uses the existing synthetic welcome and menu
+images. Checked the local offline preview, links, staged README patch and
+candidate checksum. The installer and system settings are unchanged.
+The guide is unpublished and has not been tested by an outside user.

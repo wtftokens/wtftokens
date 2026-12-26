@@ -5,7 +5,7 @@
 **Apple M-series Macs · macOS 14 Sonoma or newer · Free**<br>
 Check **Apple menu → About This Mac** if you’re unsure. You only need the **.dmg** file. Skip the source code downloads.
 
-**Apple hasn’t notarized this beta.** Your Mac may ask for [an extra approval](#first-launch-on-macos) the first time you open it.
+**Apple hasn’t notarized this beta.** Your Mac may ask for an extra approval. [See the first-launch screenshots](https://github.com/wtftokens/wtftokens/blob/v0.1.0-beta.9/docs/FIRST-LAUNCH.md) or [read the short version](#first-launch-on-macos).
 
 See how much Codex or Claude Code usage you have left, get a heads-up when a chat gets unusually busy, and see what kept running while you were away. Your chat activity stays on your Mac.
 
@@ -19,7 +19,7 @@ See how much Codex or Claude Code usage you have left, get a heads-up when a cha
 
 ### First launch on macOS
 
-If your Mac says it can’t verify the developer, only proceed if you trust the app and downloaded it from this repository. After trying to open it, go to **System Settings → Privacy & Security**. Find **wtftokens**, choose **Open Anyway** and confirm. macOS may ask you to authenticate. [Apple’s instructions](https://support.apple.com/en-us/102445)
+If your Mac says it can’t verify the developer, only proceed if you trust the app and downloaded it from this repository. Click **Done** to keep the app. Go to **System Settings → Privacy & Security**. Find **wtftokens**, choose **Open Anyway** and confirm. macOS may ask you to authenticate. [Apple’s instructions](https://support.apple.com/en-us/102445)
 
 **Stop if macOS reports damage or malware**, or if that option is missing. Keep your Mac’s protections enabled.
 

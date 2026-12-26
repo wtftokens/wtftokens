@@ -99,7 +99,7 @@ No Terminal or wtftokens account needed. If you received a beta installer, you�
 
 ![Example Mac menu bar with an arrow pointing to the wtftokens W, to the left of the Wi-Fi icon and clock. The usage panel opens directly below it.](docs/images/menu-bar.png)
 
-> **If macOS blocks the app**, stop and check with the person who sent it. Apple hasn’t notarized this beta. [Read Apple’s guidance](https://support.apple.com/en-us/102445) and keep your Mac’s security settings enabled.
+**Mac says “wtftokens Not Opened”?** [Follow the first-launch guide with screenshots](docs/FIRST-LAUNCH.md). Apple hasn’t notarized this beta. If your Mac reports damage or malware, stop and leave the app closed.
 
 <details>
 <summary>See the first screen</summary>
