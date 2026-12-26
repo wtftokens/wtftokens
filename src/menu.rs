@@ -76,3 +76,40 @@ pub fn send(
     )?;
     Ok(())
 }
+
+// The app supplies a private, numeric snapshot. Never read provider credentials.
+pub fn quota(input: impl io::Read, now: i64) -> wtftokens::Meter {
+    let mut meter = wtftokens::Meter::default();
+    let Ok(samples) = serde_json::from_reader::<_, Vec<wtftokens::Reading>>(input.take(131072))
+    else {
+        return meter;
+    };
+    for r in samples {
+        if r.at >= now.saturating_sub(604800)
+            && r.reset.saturating_sub(r.at) <= i64::from(r.minutes) * 60
+        {
+            meter.ingest(r, now);
+        }
+    }
+    meter
+}
+
+#[test]
+fn claude_quota_is_independent_of_chat_volume() {
+    let now = 1_000_000;
+    let mut rows: Vec<_> = (0..4)
+        .map(|i| {
+            serde_json::json!({
+                "minutes":10080,"used":20+i*10,"at":now-86400+i*28800,"reset":now+200000
+            })
+        })
+        .collect();
+    rows.push(serde_json::json!({"minutes":300,"used":0,"at":now,"reset":now+900}));
+    let data = serde_json::to_vec(&rows).unwrap();
+    let meter = quota(&data[..], now);
+    assert_eq!(meter.status(now).len(), 2);
+    assert_eq!(meter.forecast(now).unwrap().daily_rate, Some(30.));
+    assert!(meter.forecast(now + 21601).is_none());
+    assert!(meter.status(now + 200000).iter().all(|s| s.expired));
+    assert!(quota(&b"broken"[..], now).status(now).is_empty());
+}

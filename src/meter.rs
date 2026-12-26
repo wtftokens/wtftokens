@@ -1,7 +1,7 @@
 use crate::Thresholds;
 use std::collections::BTreeMap;
 
-#[cfg_attr(feature = "cli", derive(serde::Serialize))]
+#[cfg_attr(feature = "cli", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Reading {
     pub at: i64,

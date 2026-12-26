@@ -48,6 +48,8 @@ enum Command {
         titles: bool,
         #[arg(long)]
         claude: bool,
+        #[arg(long, requires = "claude")]
+        quota_input: bool,
     },
     /// Print the latest recorded account limits.
     Status,
@@ -207,8 +209,20 @@ fn main() -> io::Result<()> {
                 since,
                 until,
                 titles,
+                quota_input,
                 ..
-            }) => menu::send(read(None, Some(since..until), titles)?, vec![], None),
+            }) => {
+                let meter = if quota_input {
+                    menu::quota(io::stdin().lock(), now)
+                } else {
+                    Meter::default()
+                };
+                menu::send(
+                    read(None, Some(since..until), titles)?,
+                    meter.status(now),
+                    meter.forecast(now),
+                )
+            }
             Some(Command::Report { by, day, .. }) => {
                 history::display(read(day, None, false)?, by, args.json)
             }
