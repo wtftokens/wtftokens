@@ -29,3 +29,9 @@ arguments and no shell. Only enable them on a trusted local desktop.
 The macOS build uses ad hoc local signing. It is not notarized for public
 distribution. Only run trusted builds. The UI starts its bundled engine
 directly with numeric time bounds and treats project labels as plain text.
+
+The app uses SMAppService for the menu login item and one per-user
+LaunchAgent for the separate notification watcher. Saving alerts uses
+fixed launchctl commands and a property list with the bundled engine
+path, switches and numeric settings. It checks the existing label and
+executable before replacing the job. No elevated helper is installed.

@@ -3,9 +3,38 @@ import SwiftUI
 
 @main @MainActor struct Preview {
     static func main() throws {
+        if CommandLine.arguments.contains("--verify-monitor") {
+            defer {
+                if Monitor.loaded() { _ = Monitor.launch("bootout", Monitor.domain + "/" + Monitor.label) }
+                try? FileManager.default.removeItem(at: Monitor.folder)
+            }
+            for args in [["--notify", "--quota-only", "--warn-at", "80"],
+                         ["--notify", "--sessions-only", "--session-tokens", "25000"],
+                         ["--notify"], []] {
+                let options = AlertOptions(arguments: args)
+                try Monitor.apply(options)
+                let saved = try Monitor.read().1
+                guard saved == options && Monitor.loaded() == options.enabled else { throw CocoaError(.fileWriteUnknown) }
+                if options.enabled {
+                    Thread.sleep(forTimeInterval: 0.5)
+                    let result = Process()
+                    let pipe = Pipe()
+                    result.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+                    result.arguments = ["print", Monitor.domain + "/" + Monitor.label]
+                    result.standardOutput = pipe
+                    try result.run()
+                    let output = pipe.fileHandleForReading.readDataToEndOfFile()
+                    result.waitUntilExit()
+                    guard String(decoding: output, as: UTF8.self).contains("state = running") else { throw CocoaError(.fileReadUnknown) }
+                }
+            }
+            print("Temporary watcher checks passed")
+            return
+        }
         _ = NSApplication.shared
         let model = Model()
         let t = Date().timeIntervalSince1970
+        model.settings = CommandLine.arguments.contains("--settings")
         model.reviewing = CommandLine.arguments.contains("--review")
         model.snapshot = Snapshot(forecast: .init(daily_budget: 19.7, daily_rate: 24, runs_out: t+262800), windows: [.init(reading: .init(minutes: 10080, used: 27, reset: t+320000, at: t-48), expired: false)],
             chats: [.init(project: "Garden planner", started: t-3770, work: 73000, reused: 740000, helpers: 21500, active: true, retries: 1, peak: 65000, peak_at: t-124, helper_peak: false),
@@ -16,7 +45,7 @@ import SwiftUI
         view.layoutSubtreeIfNeeded()
         let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
         view.cacheDisplay(in: view.bounds, to: bitmap)
-        try bitmap.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: model.reviewing ? "target/review.png" : "target/menu-preview.png"))
+        try bitmap.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: model.settings ? "target/settings.png" : model.reviewing ? "target/review.png" : "target/menu-preview.png"))
     }
 }
 #endif

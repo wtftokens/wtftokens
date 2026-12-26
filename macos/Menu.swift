@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 import SwiftUI
 
 enum Period: String, CaseIterable {
@@ -30,6 +31,7 @@ struct Snapshot: Decodable {
     }
     let forecast: Forecast?
     struct Chat: Decodable {
+        var title: String? = nil
         let project: String?
         let started: TimeInterval
         let work, reused, helpers: Int
@@ -39,6 +41,7 @@ struct Snapshot: Decodable {
         let helper_peak: Bool
     }
     struct Alert: Decodable {
+        var title: String? = nil
         let project: String?
         let started: TimeInterval
         let helper: Bool
@@ -66,7 +69,7 @@ func readSnapshot(_ period: Period) throws -> Snapshot {
     let (from, to) = period.bounds(at: Date())
     let process = Process()
     process.executableURL = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("engine")
-    process.arguments = ["menu", String(from), String(to)]
+    process.arguments = ["menu", String(from), String(to)] + (UserDefaults.standard.bool(forKey: "hideTitles") ? [] : ["--titles"])
     let pipe = Pipe()
     process.standardOutput = pipe
     process.standardError = FileHandle.nullDevice
@@ -78,6 +81,7 @@ func readSnapshot(_ period: Period) throws -> Snapshot {
 }
 
 @MainActor final class Model: ObservableObject {
+    @Published var settings = false
     @Published var reviewing = false
     @Published var period = Period.today
     @Published var snapshot: Snapshot?
@@ -157,7 +161,7 @@ struct ChatRow: View {
                     Image(systemName: expanded ? "chevron.down" : "chevron.right")
                         .font(.caption.bold()).foregroundStyle(.secondary).frame(width: 10)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(chat.project ?? "Codex chat").fontWeight(.medium).lineLimit(1).truncationMode(.middle)
+                        Text(chat.title ?? chat.project ?? "Codex chat").fontWeight(.medium).lineLimit(expanded ? nil : 2).fixedSize(horizontal: false, vertical: true)
                         Text("Started " + moment(chat.started) + (chat.active ? " · Active now" : ""))
                             .font(.caption).foregroundStyle(.secondary)
                     }
@@ -173,6 +177,7 @@ struct ChatRow: View {
             }.buttonStyle(.plain)
             if expanded {
                 VStack(spacing: 5) {
+                    if chat.title != nil, let project = chat.project { LabeledContent("Project", value: project) }
                     LabeledContent("Main chat", value: (chat.work - chat.helpers).formatted())
                     LabeledContent("Helpers", value: chat.helpers.formatted())
                     Divider()
@@ -225,7 +230,7 @@ struct Advice: View {
     let alert: Snapshot.Alert
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Label("Check now · " + (alert.project ?? "Codex chat"), systemImage: "exclamationmark.triangle.fill")
+            Label("Check now · " + (alert.title ?? alert.project ?? "Codex chat"), systemImage: "exclamationmark.triangle.fill")
                 .fontWeight(.semibold).lineLimit(1)
             Text((alert.helper ? "Helper · " : "") + "Chat started " + moment(alert.started)).font(.caption)
             Text(alert.advice).fixedSize(horizontal: false, vertical: true)
@@ -286,7 +291,7 @@ struct Review: View {
                 Text("The same action failed at least three times in two minutes. Check the error before asking Codex to try again.")
                 ForEach(Array(retries.enumerated()), id: \.offset) { _, chat in
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(chat.project ?? "Codex chat").fontWeight(.semibold)
+                        Text(chat.title ?? chat.project ?? "Codex chat").fontWeight(.semibold)
                         Text("Started " + moment(chat.started) + " · " + String(chat.retries) + (chat.retries == 1 ? " retry loop" : " retry loops")).font(.callout)
                     }
                 }
@@ -300,7 +305,7 @@ struct Review: View {
                 ForEach(Array(busy.enumerated()), id: \.offset) { _, chat in
                     VStack(alignment: .leading, spacing: 5) {
                         HStack {
-                            Text(chat.project ?? "Codex chat").fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
+                            Text(chat.title ?? chat.project ?? "Codex chat").fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
                             Spacer()
                             Text(compact(chat.peak) + " tokens").monospacedDigit().fontWeight(.semibold)
                         }
@@ -365,14 +370,18 @@ struct Panel: View {
                 Image(systemName: "chart.bar.fill").foregroundStyle(teal)
                 Text("wtftokens").font(.system(size: 16, weight: .bold, design: .rounded))
                 Spacer()
-                if let data = model.snapshot {
+                if !model.settings, let data = model.snapshot {
                     Text(data.active == 0 ? "No active sessions" : "\(data.active) active now")
                         .font(.callout).foregroundStyle(.secondary)
                 }
-                Button { model.refresh() } label: { Image(systemName: "arrow.clockwise") }
-                    .buttonStyle(.plain).disabled(model.busy).help("Refresh usage").accessibilityLabel("Refresh usage")
+                Button { model.settings.toggle() } label: {
+                    if model.settings { Text("Done").fontWeight(.medium) }
+                    else { Image(systemName: "gearshape") }
+                }.buttonStyle(.plain).accessibilityLabel(model.settings ? "Done" : "Settings")
+                if !model.settings { Button { model.refresh() } label: { Image(systemName: "arrow.clockwise") }
+                    .buttonStyle(.plain).disabled(model.busy).help("Refresh usage").accessibilityLabel("Refresh usage") }
             }.padding(.horizontal, 18).padding(.vertical, 14)
-            if let data = model.snapshot {
+            if model.settings { SettingsPanel(model: model) } else if let data = model.snapshot {
                 Breakdown(model: model, data: data).id(model.reviewing)
             } else {
                 Spacer()
@@ -406,10 +415,20 @@ struct Panel: View {
     private var timer: Timer?
 
     static func main() {
+        if CommandLine.arguments.contains("--enable-login") {
+            do {
+                if SMAppService.mainApp.status != .enabled { try SMAppService.mainApp.register() }
+                print("Login enabled", SMAppService.mainApp.status == .enabled)
+            } catch { print("Registration failed", (error as NSError).code); exit(1) }
+            return
+        }
         if CommandLine.arguments.contains("--check") {
             do {
+                print("Login enabled", SMAppService.mainApp.status == .enabled)
+                print("Alert settings available", (try? Monitor.read().1.enabled) == true)
                 for period in Period.allCases {
                     let data = try readSnapshot(period)
+                    print("Named chats",data.chats.filter { $0.title != nil }.count)
                     guard data.helpers <= data.work else { exit(1) }
                     print(period.rawValue, data.chats.count, "chats,", data.work, "fresh tokens")
                 }
@@ -432,7 +451,7 @@ struct Panel: View {
         popover.behavior = .transient
         popover.delegate = self
         popover.contentViewController = NSHostingController(rootView: Panel(model: model))
-        toggle()
+        if !CommandLine.arguments.contains("--quiet") { toggle() }
     }
 
     @objc func toggle() {
@@ -448,6 +467,7 @@ struct Panel: View {
         timer = nil
         model.snapshot = nil
         model.reviewing = false
+        model.settings = false
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if !popover.isShown { toggle() }

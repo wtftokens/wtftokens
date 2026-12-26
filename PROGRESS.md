@@ -23,3 +23,4 @@
 - Native menu bar alpha
 - Weekly forecasts and retrospective review
 - Named chats and alert categories
+- Native preferences

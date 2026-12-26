@@ -172,3 +172,19 @@ Regular report serialization omits names.
 The watcher accepts --quota-only or --sessions-only with --notify. An
 allowance-only plain watcher skips session reconstruction. A session-only
 watcher omits quota readings from notification decisions.
+
+## Native preferences
+
+SwiftUI reads the user's monitor plist as the source of truth for saved
+alert selections. On Save, stop the existing job, atomically replace the
+plist and load the replacement under the same label. On failure attempt
+to restore the prior job. Turning both categories off removes this job.
+The menu login switch uses SMAppService independently. The test banner
+uses the same fixed macOS helper as the monitor.
+
+After building the preview, place the preview executable and a copy of
+the release engine named engine in a temporary directory accessible to
+launchd. Run the preview with --verify-monitor. This test uses a unique
+temporary label and empty session folder. It checks both categories,
+each category alone and full shutdown. Never use a real session folder
+as the test directory.

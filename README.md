@@ -183,7 +183,21 @@ how much weekly allowance each chat consumed.
 Warnings above the date selector refer to current activity. They suggest
 things to check before continuing. The app never interrupts Codex.
 Quit menu leaves any separately installed notification watcher running.
-The menu does not register a login item.
+Click the gear to open Settings. **Open the menu at login** controls the
+menu icon independently of background alerts. **Show Codex chat names**
+uses names already saved by Codex. Turn it off to use project names and
+start times. Both switches take effect immediately.
+
+Choose which alerts you want, then click **Save alerts**. The allowance
+warning can start at 10%, 20% or 30% remaining. It also warns about fast
+weekly usage and critical limits. The busy chat threshold is 25K, 50K or
+100K fresh tokens in five minutes. This changes banners only. The review
+view keeps its 50K comparison point. Turn both categories off and save
+to stop background monitoring. Saving restarts the monitor and resets
+its cooldowns. Use **Send test** to try a generic notification. If it
+doesn't appear, check Script Editor permissions and Focus in macOS.
+
+Keep the app in Applications so login and alert paths stay valid.
 
 To build locally on a Mac with Rust and Xcode command line tools, run
 

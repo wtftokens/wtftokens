@@ -22,3 +22,7 @@ settings and long-running alert frequency on varied workloads.
 The first native Mac menu is available locally. Next evaluate readability
 with nontechnical users, keyboard and VoiceOver navigation, optional login
 launch and consent controls for project labels before wider distribution.
+
+Native login registration, notification controls and saved chat names are
+implemented locally. Remaining checks include a full login cycle, delivery
+under Focus and VoiceOver navigation.
