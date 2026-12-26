@@ -1,0 +1,45 @@
+#!/bin/bash
+# Local Apple silicon preview. No network calls or signing credentials.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+app="target/macos/wtftokens.app"
+py=target/dmg-env/bin/python
+layout=macos/Installer/layout.py
+name=wtftokens-0.1.0-alpha.1-arm64
+if [[ ! -x "$py" ]]; then
+    echo "Prepare the packaging environment as described in README.md." >&2
+    exit 1
+fi
+if [[ "${1:-}" != --package-only ]]; then bash macos/build.sh; fi
+codesign --verify --strict --deep "$app"
+for exe in "$app"/Contents/MacOS/*; do lipo "$exe" -verify_arch arm64; done
+swiftc -parse-as-library -module-cache-path "$PWD/target/swift-cache" macos/Brand.swift macos/Installer/Backdrop.swift -o target/backdrop
+target/backdrop
+work=$(mktemp -d "$PWD/target/package.XXXXXX")
+volume="$work/mount"
+mkdir "$volume"
+trap 'if mount | grep -Fq " on $volume ("; then hdiutil detach "$volume"; fi' EXIT
+hdiutil create -size 32m -fs HFS+ -volname wtftokens "$work/source.dmg"
+hdiutil attach -nobrowse -noautoopen -mountpoint "$volume" "$work/source.dmg"
+ditto --noextattr --noqtn "$app" "$volume/wtftokens.app"
+ln -s /Applications "$volume/Applications"
+mkdir "$volume/.background"
+cp target/install.tiff "$volume/.background/install.tiff"
+cp "$app/Contents/Resources/AppIcon.icns" "$volume/.VolumeIcon.icns"
+SetFile -a C "$volume"
+"$py" "$layout" "$volume"
+hdiutil detach "$volume"
+hdiutil convert "$work/source.dmg" -format UDZO -imagekey zlib-level=9 -o "$work/$name.dmg"
+hdiutil verify "$work/$name.dmg"
+mkdir -p "$volume"
+hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$volume" "$work/$name.dmg"
+"$py" "$layout" "$volume" --verify
+codesign --verify --strict --deep "$volume/wtftokens.app"
+ditto "$volume/wtftokens.app" "$work/wtftokens.app"
+hdiutil detach "$volume"
+codesign --verify --strict --deep "$work/wtftokens.app"
+mkdir -p "$work/empty/sessions"
+CODEX_HOME="$work/empty" "$work/wtftokens.app/Contents/MacOS/wtftokens" --check
+mkdir -p target/dist
+mv "$work/$name.dmg" "target/dist/$name.dmg"
+(cd target/dist && shasum -a 256 "$name.dmg" > "$name.dmg.sha256" && shasum -a 256 -c "$name.dmg.sha256")

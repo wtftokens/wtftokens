@@ -27,3 +27,4 @@
 - Monochrome Mac interface
 - Monochrome app and menu icons
 - First launch
+- Local DMG

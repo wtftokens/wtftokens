@@ -26,3 +26,7 @@ launch and consent controls for project labels before wider distribution.
 Native login registration, notification controls and saved chat names are
 implemented locally. Remaining checks include a full login cycle, delivery
 under Focus and VoiceOver navigation.
+
+Local Apple silicon DMG and first-run setup are available. Before any
+external release, test on a clean Mac at the minimum OS version, complete
+Developer ID signing and notarization, verify Gatekeeper and obtain approval.

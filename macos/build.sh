@@ -9,7 +9,7 @@ target/draw-icons
 iconutil -c icns target/AppIcon.iconset -o "$app/Contents/Resources/AppIcon.icns"
 cp macos/Info.plist "$app/Contents/"
 install -m 755 target/release/wtftokens "$app/Contents/MacOS/engine"
-swiftc -parse-as-library -module-cache-path "$PWD/target/swift-cache" macos/*.swift -o target/menu-bin
+swiftc -target arm64-apple-macosx14.0 -parse-as-library -module-cache-path "$PWD/target/swift-cache" macos/*.swift -o target/menu-bin
 install -m 755 target/menu-bin "$app/Contents/MacOS/wtftokens"
 codesign --force --sign - "$app/Contents/MacOS/engine"
 codesign --force --sign - "$app"

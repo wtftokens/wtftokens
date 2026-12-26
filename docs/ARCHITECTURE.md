@@ -207,3 +207,14 @@ persistent alerts are independent opt-ins. A completion flag in user
 defaults prevents repeats. Existing monitor, login or title preferences
 skip setup on upgrade. Closing without finishing leaves setup available
 through the menu icon. No chat text is stored in onboarding preferences.
+
+## Local Mac disk image
+
+The app and Rust engine target arm64. The SwiftUI app requires macOS 14.
+The build uses AppKit for a two-resolution TIFF backdrop. Hash-pinned
+build-only Python wheels ds-store and mac-alias encode Finder layout and
+the volume-relative background alias without scripting Finder. Neither
+is included in the app. The disk image has a standard Applications link
+and a custom volume icon. The packaging script checks the architecture,
+verifies the read-only UDZO image and Finder metadata, checks signatures,
+copies the app out, ejects the volume and runs an empty-session smoke test.

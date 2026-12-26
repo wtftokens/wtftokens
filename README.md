@@ -4,6 +4,22 @@ See how much of your Codex allowance is left and how fast it changed.
 
 Early development. No published packages. The CLI has been built and tested on Apple Silicon.
 
+## Install on Mac
+
+This local preview targets Apple silicon Macs running macOS 14 or later.
+It is ad hoc signed. macOS may block downloaded copies until Developer ID
+signing and notarization are complete.
+
+1. Open the wtftokens DMG. If a Finder window doesn't appear, select
+   **wtftokens** under Locations in Finder.
+2. Drag **wtftokens** onto **Applications**. Eject the disk image.
+3. Open **wtftokens** from Applications. Choose any options you want and
+   click **Open my menu**. The W with a dot is your menu bar shortcut.
+
+No Terminal or separate runtime is needed. You can finish before starting
+your first Codex chat. Once Codex has saved activity, refresh the menu and
+enable any alerts you want in Settings. Existing users keep their settings.
+
 ## Local development
 
 Use stable Rust with Cargo and an edition 2024 toolchain.
@@ -228,3 +244,20 @@ the chosen dates. Check repeated failures first. Busy moments show the
 largest five-minute spike in each chat or its helpers above the 50,000
 fresh token threshold. Large tasks can be productive. The app cannot
 measure how much usage could have been avoided.
+
+## Build and check a local DMG
+
+On Apple silicon with Xcode, Rust and Python 3.10+, use a dedicated
+packaging environment. Only the build machine needs these tools.
+
+```sh
+python3 -m venv target/dmg-env
+target/dmg-env/bin/python -m pip install --require-hashes --only-binary=:all: -r macos/Installer/requirements.txt
+bash macos/dmg.sh
+```
+
+The script creates the app, mounts a temporary image, writes its Finder
+layout and checks a read-only copy. The DMG and SHA-256 file are under
+`target/dist`. Use `target/render-menu --verify-first-run` after compiling
+the preview to test preference migration. Use `--welcome` or
+`--welcome --missing --dark` to render the two welcome states.
