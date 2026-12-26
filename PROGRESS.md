@@ -26,3 +26,4 @@
 - Native preferences
 - Monochrome Mac interface
 - Monochrome app and menu icons
+- First launch

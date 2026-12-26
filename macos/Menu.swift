@@ -417,6 +417,23 @@ struct Panel: View {
     private let popover = NSPopover()
     private let model = Model()
     private var timer: Timer?
+    private var welcome: NSWindow?
+
+    private func showWelcome() {
+        let panel = NSWindow(contentViewController: NSHostingController(rootView:
+            Welcome(found: FirstRun.hasSessionsFolder()) { [weak self] in
+                guard let self else { return }
+                self.welcome?.orderOut(nil)
+                self.welcome = nil
+                self.toggle()
+            }))
+        panel.title = "Welcome to wtftokens"
+        panel.styleMask = [.titled, .closable]
+        panel.isReleasedWhenClosed = false
+        panel.center()
+        welcome = panel
+        toggle()
+    }
 
     static func main() {
         if CommandLine.arguments.contains("--enable-login") {
@@ -446,6 +463,16 @@ struct Panel: View {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if FirstRun.onInstaller(Bundle.main.bundleURL) {
+            NSApp.activate(ignoringOtherApps: true)
+            let alert = NSAlert()
+            alert.messageText = "Move wtftokens to Applications"
+            alert.informativeText = "Drag wtftokens onto the Applications folder in the installer. Then open the copy in Applications."
+            alert.addButton(withTitle: "Got it")
+            alert.runModal()
+            NSApp.terminate(nil)
+            return
+        }
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         let button = item.button!
         button.image = Brand.menuIcon()
@@ -455,10 +482,18 @@ struct Panel: View {
         popover.behavior = .transient
         popover.delegate = self
         popover.contentViewController = NSHostingController(rootView: Panel(model: model))
-        if !CommandLine.arguments.contains("--quiet") { toggle() }
+        if FirstRun.needsSetup(defaults: .standard, existingMonitor: FileManager.default.fileExists(atPath: Monitor.file.path),
+                               loginEnabled: SMAppService.mainApp.status == .enabled) {
+            showWelcome()
+        } else if !CommandLine.arguments.contains("--quiet") { toggle() }
     }
 
     @objc func toggle() {
+        if let welcome {
+            NSApp.activate(ignoringOtherApps: true)
+            welcome.makeKeyAndOrderFront(nil)
+            return
+        }
         if popover.isShown { popover.performClose(nil); return }
         guard let button = item.button else { return }
         model.refresh()

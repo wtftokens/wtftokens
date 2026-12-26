@@ -31,6 +31,22 @@ import SwiftUI
             print("Temporary watcher checks passed")
             return
         }
+        if CommandLine.arguments.contains("--verify-first-run") {
+            let suite = "local.wtftokens.test." + UUID().uuidString
+            let defaults = UserDefaults(suiteName: suite)!
+            defer { defaults.removePersistentDomain(forName: suite) }
+            func needs(_ existing: Bool = false) -> Bool {
+                FirstRun.needsSetup(defaults: defaults, existingMonitor: existing, loginEnabled: false)
+            }
+            precondition(needs() && needs())
+            FirstRun.finish(defaults: defaults, titles: false)
+            precondition(!needs() && defaults.bool(forKey: "hideTitles"))
+            defaults.removePersistentDomain(forName: suite)
+            precondition(!needs(true) && !needs())
+            precondition(FirstRun.onInstaller(URL(fileURLWithPath: "/tmp/AppTranslocation/test.app")))
+            print("Fresh setup, returning user, migration and translocation checks passed")
+            return
+        }
         _ = NSApplication.shared
         let dark = CommandLine.arguments.contains("--dark")
         NSApp.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
@@ -42,13 +58,16 @@ import SwiftUI
             chats: [.init(project: "Garden planner", started: t-3770, work: 73000, reused: 740000, helpers: 21500, active: true, retries: 1, peak: 65000, peak_at: t-124, helper_peak: false),
                     .init(project: "Summer trip", started: t-9100, work: 27000, reused: 100000, helpers: 0, active: false, retries: 0, peak: 10000, peak_at: t-8100, helper_peak: false)],
             alerts: [], active: 1, partial: true)
-        let view = NSHostingView(rootView: Panel(model: model))
+        let welcome = CommandLine.arguments.contains("--welcome")
+        let missing = CommandLine.arguments.contains("--missing")
+        let content = welcome ? AnyView(Welcome(found: !missing, complete: {})) : AnyView(Panel(model: model))
+        let view = NSHostingView(rootView: content)
         view.appearance = NSApp.appearance
         view.frame.size = view.fittingSize
         view.layoutSubtreeIfNeeded()
         let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
         view.cacheDisplay(in: view.bounds, to: bitmap)
-        let name = model.settings ? "settings" : model.reviewing ? "review" : "menu-preview"
+        let name = welcome ? (missing ? "waiting" : "welcome") : model.settings ? "settings" : model.reviewing ? "review" : "menu-preview"
         let suffix = dark ? "-dark" : ""
         let path = "target/\(name)\(suffix).png"
         try bitmap.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: path))

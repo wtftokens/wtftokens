@@ -196,3 +196,14 @@ macos/Brand.swift. The status item uses a single alpha mask. The Swift
 artwork tool draws ten app icon representations with simplified shading
 at small sizes. The build packages them with iconutil before signing.
 The light and dark comparison is generated at target/brand-preview.png.
+
+## First launch
+
+The app checks for a read-only volume or App Translocation before showing
+the menu. In those cases it explains how to install and exits. A new
+installation checks whether a readable Codex sessions directory exists.
+Usage scans start after the welcome screen. Login, saved titles and
+persistent alerts are independent opt-ins. A completion flag in user
+defaults prevents repeats. Existing monitor, login or title preferences
+skip setup on upgrade. Closing without finishing leaves setup available
+through the menu icon. No chat text is stored in onboarding preferences.

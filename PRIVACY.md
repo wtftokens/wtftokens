@@ -38,7 +38,7 @@ therefore reveal project names. Keep it private when screen sharing.
 The normal CLI reports and desktop notifications omit those names.
 No chat text is used to name projects.
 
-The Mac app shows saved Codex chat titles by default. These may contain
+New Mac installations ask whether to show saved Codex chat titles. The switch starts off. Existing installations retain their choice. These may contain
 private information. Turn off **Show Codex chat names** before sharing
 your screen to skip the local title index and show project labels instead.
 This switch stores a boolean in app preferences. Titles pass through the
