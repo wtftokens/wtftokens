@@ -46,3 +46,11 @@ The initial 52 commits preserve the code changes and milestone titles.
 Private development notes are omitted. The public history passed Git
 integrity and secret scans. See [the beta review](docs/REVIEW.md) for
 coverage and remaining release checks. No release has been published.
+
+## Initial public CI
+
+Linux and macOS tests passed. Windows failed during the Rust test step.
+Fixed handling of absolute Mac project paths on Windows and added tests
+for project names and home directory privacy. Updated the checkout pin to
+v7.0.1 after a runner deprecation warning. Local Rust tests and Clippy
+passed. Cross-platform confirmation is pending the next workflow run.

@@ -582,12 +582,44 @@ mod replay;
 fn project_name(raw: &str) -> Option<String> {
     let path = std::path::Path::new(raw);
     let name = path.file_name()?.to_str()?;
-    (path.is_absolute()
-        && path.parent()? != std::path::Path::new("/Users")
+    // A Mac transcript can be replayed on Windows, where a leading slash
+    // alone does not satisfy Path::is_absolute.
+    let parent = path.parent()?;
+    let dir = parent
+        .file_name()
+        .and_then(|part| part.to_str())
+        .unwrap_or_default();
+    ((raw.starts_with('/') || path.is_absolute())
+        && !dir.eq_ignore_ascii_case("Users")
+        && dir != "home"
         && !name.starts_with('.')
         && name.len() <= 64
         && name
             .chars()
             .all(|c| c.is_alphanumeric() || " _-.".contains(c)))
     .then(|| name.to_owned())
+}
+
+#[test]
+fn project_names_accept_mac_transcripts_without_exposing_home_names() {
+    assert_eq!(
+        project_name("/Users/person/work/Planner"),
+        Some("Planner".into())
+    );
+    for path in [
+        "/Users/person",
+        "/home/person",
+        "relative/Planner",
+        "/work/.hidden",
+    ] {
+        assert_eq!(project_name(path), None);
+    }
+    #[cfg(windows)]
+    {
+        assert_eq!(project_name(r"C:\Users\person"), None);
+        assert_eq!(
+            project_name(r"C:\Users\person\Planner"),
+            Some("Planner".into())
+        );
+    }
 }
