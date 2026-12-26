@@ -5,12 +5,15 @@ cd "$(dirname "$0")/.."
 app="target/macos/wtftokens.app"
 py=target/dmg-env/bin/python
 layout=macos/Installer/layout.py
-name=wtftokens-0.1.0-beta.8-arm64
+version=$(plutil -extract CFBundleShortVersionString raw macos/Info.plist)
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$ ]]
+name="wtftokens-$version-arm64"
 if [[ ! -x "$py" ]]; then
-    echo "Prepare the packaging environment as described in README.md." >&2
+    echo "Prepare the packaging environment as described in docs/GUIDE.md." >&2
     exit 1
 fi
 if [[ "${1:-}" != --package-only ]]; then bash macos/build.sh; fi
+cmp macos/Info.plist "$app/Contents/Info.plist"
 codesign --verify --strict --deep "$app"
 for exe in "$app"/Contents/MacOS/*; do lipo "$exe" -verify_arch arm64; done
 swiftc -parse-as-library -module-cache-path "$PWD/target/swift-cache" macos/Brand.swift macos/Installer/Backdrop.swift -o target/backdrop
@@ -39,6 +42,8 @@ if LC_ALL=C grep -aFrq "$HOME/" "$volume/wtftokens.app" "$volume/.DS_Store"; the
     echo "Local path in beta package." >&2
     exit 1
 fi
+test "$(readlink "$volume/Applications")" = /Applications
+diff -qr "$app" "$volume/wtftokens.app"
 cmp macos/Installer/Guide.rtf "$volume/Beta Guide.rtf"
 codesign --verify --strict --deep "$volume/wtftokens.app"
 ditto "$volume/wtftokens.app" "$work/wtftokens.app"

@@ -40,7 +40,8 @@ struct Feedback: View {
             Text("Leave out private details. Only your answer, comments, selected app and beta version are copied. Nothing is sent automatically.")
                 .font(.callout).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
             Button {
-                let text = "wtftokens beta 8 · " + model.provider.rawValue + "\nClarity: " + (ease == "Choose" ? "Skipped" : ease) + "\n" + comment
+                let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "beta"
+                let text = "wtftokens " + version + " · " + model.provider.rawValue + "\nClarity: " + (ease == "Choose" ? "Skipped" : ease) + "\n" + comment
                 NSPasteboard.general.clearContents()
                 copied = NSPasteboard.general.setString(text, forType: .string)
             } label: {
@@ -48,8 +49,12 @@ struct Feedback: View {
                     .frame(maxWidth: .infinity).padding(10).foregroundStyle(Ink.inverse)
                     .background(Ink.text.gradient, in: RoundedRectangle(cornerRadius: 10))
             }.buttonStyle(.plain).disabled(ease == "Choose" && comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            Text(copied ? "Paste it into a message to the person who invited you." : "Copy your feedback before closing this menu.")
+            Text(copied ? "Review your text before posting. GitHub issues are public." : "Copy your feedback before closing this menu.")
                 .font(.callout).fixedSize(horizontal: false, vertical: true)
+            if copied {
+                Link("Open GitHub feedback form ↗", destination: URL(string: "https://github.com/wtftokens/wtftokens/issues/new")!)
+                    .font(.callout.weight(.medium))
+            }
             Spacer()
         }.padding(.horizontal,18)
             .onChange(of: comment) { _, _ in copied = false }

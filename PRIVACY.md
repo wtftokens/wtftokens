@@ -56,7 +56,7 @@ This switch stores a boolean in app preferences. Titles pass through the
 private menu pipes and are never saved by wtftokens or sent to Notification Center.
 No prompts are read to invent missing titles.
 
-## Private beta
+## Local monitoring and beta feedback
 
 Selecting Claude Code reads local project transcripts under the Claude
 configuration folder. The app checks for both providers' directories at
@@ -68,6 +68,8 @@ Beta feedback uses the system clipboard only when you click Copy feedback.
 It includes the selected provider, beta version, rating and your own words.
 Clipboard managers and Universal Clipboard may have access. Avoid sensitive
 information. The app does not transmit feedback or keep a feedback archive.
+Opening the GitHub form takes you to a public issue page. Only paste
+information you want to share publicly. Nothing is prefilled.
 
 ## Optional Claude Code allowance
 

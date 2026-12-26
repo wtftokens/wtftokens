@@ -4,7 +4,7 @@
 
 ## Install on Mac
 
-Private Beta 8 targets Apple silicon Macs running macOS 14 or later.
+The Mac beta targets Apple silicon Macs running macOS 14 or later.
 It is ad hoc signed. macOS may block downloaded copies until Developer ID
 signing and notarization are complete.
 
@@ -20,11 +20,11 @@ enable any alerts you want in Settings. Existing users keep their settings.
 
 If the developer cannot be verified, read [Apple’s guide](https://support.apple.com/en-us/102445)
 before proceeding. Never disable system protections. Stop if the file may
-be unsafe. Share the DMG directly with trusted testers who have local
-history. A sample invitation is in [BETA-INVITE.txt](BETA-INVITE.txt).
+be unsafe. If you already have an older version, quit it from the W menu
+before replacing it in the same Applications folder.
 
 Click **Beta feedback** to rate clarity and write a note. Copy it and
-paste it into a reply to the person who invited you. No logs are attached.
+review it before pasting into a public GitHub issue. No logs are attached.
 The draft disappears when you close the menu.
 
 ## Updates

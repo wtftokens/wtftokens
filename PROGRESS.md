@@ -77,3 +77,24 @@ alert examples, settings, the return report inside Recent alerts and
 the repeated failure review. Checked local links and decoded all nine
 media files. Formatting, strict Clippy, Rust and Python tests, synthetic
 replay, audit and deny passed. No app code or release artifacts changed.
+
+## First public beta candidate · Beta 9 (build 12)
+
+Prepared a local, manual-download GitHub prerelease. No upload, tag or
+production update signing. Installer naming follows the bundle version.
+The feedback form opens an empty GitHub issue only after a separate click.
+See docs/UPDATES.md for the manual release checklist and docs/releases/beta-9.md
+for the draft. The links in the draft require a future release.
+
+Verified the read-only DMG, Finder layout, Applications link, checksum,
+copied bundle, local download and aggregate provider checks. A disposable
+Beta 8 replacement preserved the identifier, feed URL and public key.
+The synthetic updater installed and relaunched and rejected altered XML
+and ZIP files. Formatting, strict Clippy, audit, deny, Rust, synthetic
+replay, Python, feed checks and Swift preview tests passed. Instrumented
+line coverage was 91.26% Rust and 76.60% Swift preview.
+
+Gatekeeper rejected the ad hoc app. No system protections changed.
+A real browser download on a separate Mac, first-run approval and the
+full GUI upgrade with saved preferences remain untested. Hosted CI and
+GitHub asset verification are pending. Keep private until approved.
