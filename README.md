@@ -21,8 +21,6 @@
 **Apple M-series Mac · macOS 14 or newer · Free beta**<br>
 Open **Claude Code** or **Codex** on your Mac. Copy the whole box below into a new chat. The assistant needs access to local files.
 
-**Before launch:** The public download isn’t live yet. Invited testers can attach [INSTALL.md](INSTALL.md) and tell the assistant where they saved the official Beta 9 DMG on their Mac. Otherwise, wait for the release.
-
 ```text
 Install wtftokens Beta 9 on this Mac. Follow the attached INSTALL.md or
 https://github.com/wtftokens/wtftokens/blob/v0.1.0-beta.9/INSTALL.md
@@ -43,7 +41,7 @@ You ask Codex to fix one thing, switch to another window, and forget about it. A
 
 **wtftokens lives in your Mac’s menu bar.** It watches the activity Codex and Claude Code save on this Mac. You can close the menu and keep working. The W stays near the clock and can alert you when something needs a look.
 
-*The examples below use fictional chats and sample readings. The [Mac installer](#install-on-your-mac) is in private beta. You can also [build the app from source](docs/GUIDE.md#build-the-mac-app).*
+*The examples below use fictional chats and sample readings. See [how to install the Mac beta](#install-on-your-mac). You can also [build the app from source](docs/GUIDE.md#build-the-mac-app).*
 
 ## Catch a spike while you work
 
@@ -110,9 +108,9 @@ Your weekly allowance fell from 81% to 73% across the account. Garden planner’
 
 ## Install on your Mac
 
-**The app is in private beta.** The source code is public. There’s no public installer yet. GitHub’s **Download ZIP** gives you the code. The Mac installer will appear under [Releases](https://github.com/wtftokens/wtftokens/releases) when it’s ready.
+**[Download wtftokens for Mac ↓](https://github.com/wtftokens/wtftokens/releases/download/v0.1.0-beta.9/wtftokens-0.1.0-beta.9-arm64.dmg)** · [Release notes](https://github.com/wtftokens/wtftokens/releases/tag/v0.1.0-beta.9)
 
-No Terminal or wtftokens account needed. If you received a beta installer, you’ll need a Mac with an **Apple M-series chip** and **macOS 14 Sonoma or later**. Check both under **Apple menu → About This Mac**.
+Download the **.dmg** file. You can skip the source code files. You’ll need a Mac with an **Apple M-series chip** and **macOS 14 Sonoma or later**. Check both under **Apple menu → About This Mac**.
 
 1. Double-click the **wtftokens** file ending in **.dmg**.
 2. Drag **wtftokens** into **Applications**. Eject the installer in Finder.
