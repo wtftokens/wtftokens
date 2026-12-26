@@ -9,6 +9,46 @@ import SwiftUI
     }
 
     static func main() throws {
+        if CommandLine.arguments.contains("--verify-away") {
+            var options = AlertOptions()
+            precondition(!options.awayEnabled && !options.enabled)
+            options.away = true
+            precondition(options.enabled && options.arguments == ["menu-watch", "--away", "50000"])
+            var mode = AwayMode()
+            func poll(_ now: Double, _ at: Double, idle: Double? = 700, reason: String? = "unusual") {
+                let work = AwayFrame.Work(root: 1, thread: 2, at: at, tokens: 200000, reason: reason, title: "Example")
+                mode.observe(.init(sampled: now, codex: [work], claude: [work]), now: now, idle: idle)
+            }
+            poll(900, 900, idle: 599)
+            precondition(mode.current == nil)
+            poll(1000, 999)
+            precondition(mode.current?.chats.count == 0)
+            poll(1005, 1005)
+            poll(1020, 1005)
+            poll(1035, 1005)
+            precondition(mode.current?.flagged.isEmpty == true)
+            poll(1040, 1040)
+            poll(1045, 1045)
+            precondition(mode.current?.flagged.count == 2 && mode.current?.findings.count == 2)
+            poll(1050, 1050, idle: 0)
+            precondition(mode.current == nil && mode.latest?.findings.first?.helper == true)
+            mode.hideNames()
+            precondition(mode.latest?.findings.first?.title == nil)
+            precondition(mode.unread)
+            mode.markRead()
+            precondition(!mode.unread)
+            mode.prune(1045 + 86400)
+            precondition(mode.latest == nil)
+            poll(2000, 2000)
+            poll(2040, 2040)
+            precondition(mode.latest?.interrupted == true && mode.current?.flagged.isEmpty == true)
+            poll(2050, 2050, reason: nil)
+            poll(2060, 2060, reason: "retry")
+            poll(2070, 2070, idle: nil)
+            precondition(mode.unavailable && mode.current == nil && mode.latest?.flagged.isEmpty == true)
+            print("Away opt-in, boundary, fresh evidence, helper grouping, provider isolation, privacy, return and gaps passed")
+            return
+        }
         if CommandLine.arguments.contains("--verify-smart") {
             func checkWarning(_ notice: BarNotice, _ label: String) {
                 let line = notice.bannerDetail
@@ -206,14 +246,20 @@ import SwiftUI
             AlertBar(notice: exampleSpike, open: {}, dismiss: {})
             AlertBar(notice: .drop(.codex, title: "5-hour allowance fell 7 points", time: "Now"), open: {}, dismiss: {})
         }.frame(width: 374).padding(14)
-        let content = alerts ? AnyView(pair) : welcome ? AnyView(Welcome(found: !missing, complete: {})) : AnyView(Panel(model: model))
+        let away = CommandLine.arguments.contains("--away")
+        var report = AwayMode.Report(start: t - 2100)
+        report.chats = [.init(provider: .codex, label: 1), .init(provider: .claude, label: 1)]
+        report.flagged = [.init(provider: .codex, label: 1)]
+        report.findings = [.init(provider: .codex, reason: "retry", tokens: 122000, helper: false, title: "Plan a weekend in Kyoto")]
+        let card = AwaySummary(report: report).padding(18).frame(width: 374).background(Ink.page)
+        let content = away ? AnyView(card) : alerts ? AnyView(pair) : welcome ? AnyView(Welcome(found: !missing, complete: {})) : AnyView(Panel(model: model))
         let view = NSHostingView(rootView: content)
         view.appearance = NSApp.appearance
         view.frame.size = view.fittingSize
         view.layoutSubtreeIfNeeded()
         let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
         view.cacheDisplay(in: view.bounds, to: bitmap)
-        let name = alerts ? "alert-pair" : model.inbox ? "history" : usage ? (model.provider == .claude ? "claude-usage" : "usage") : model.feedback ? "feedback" : model.provider == .claude ? "claude" : welcome ? (missing ? "waiting" : "welcome") : model.settings ? "settings" : model.reviewing ? "review" : "menu-preview"
+        let name = away ? "away-preview" : alerts ? "alert-pair" : model.inbox ? "history" : usage ? (model.provider == .claude ? "claude-usage" : "usage") : model.feedback ? "feedback" : model.provider == .claude ? "claude" : welcome ? (missing ? "waiting" : "welcome") : model.settings ? "settings" : model.reviewing ? "review" : "menu-preview"
         let suffix = dark ? "-dark" : ""
         let path = "target/\(name)\(suffix).png"
         try bitmap.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: path))

@@ -54,13 +54,13 @@ struct HistoryPanel: View {
             HStack {
                 Text("Recent alerts").font(.title2.bold())
                 Spacer()
-                if !monitor.history.entries.isEmpty {
-                    Button("Clear") { monitor.history.clear() }.buttonStyle(.plain).foregroundStyle(Ink.muted)
+                if !monitor.history.entries.isEmpty || monitor.away.latest != nil {
+                    Button("Clear") { monitor.clearHistory() }.buttonStyle(.plain).foregroundStyle(Ink.muted)
                 }
             }
             Text("Last 5 alerts across both apps · Up to 24 hours")
                 .font(.callout).foregroundStyle(Ink.muted)
-            if monitor.history.entries.isEmpty {
+            if monitor.history.entries.isEmpty && monitor.away.latest == nil {
                 Spacer()
                 VStack(spacing: 12) {
                     Image(systemName: "bell").font(.system(size: 28, weight: .light))
@@ -73,6 +73,7 @@ struct HistoryPanel: View {
             } else {
                 ScrollView {
                     VStack(spacing: 10) {
+                        if let report = monitor.away.latest { AwaySummary(report: report) }
                         ForEach(monitor.history.entries) { item in
                             let alert = item.notice
                             VStack(alignment: .leading, spacing: 8) {
@@ -105,7 +106,7 @@ struct HistoryPanel: View {
         }.padding(.horizontal, 18).padding(.bottom, 10)
             .onAppear {
                 monitor.history.prune(Date())
-                monitor.history.markRead()
+                monitor.markHistoryRead()
                 monitor.viewingHistory = true
                 if monitor.current != nil { monitor.dismiss() }
             }

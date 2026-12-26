@@ -68,6 +68,7 @@ struct AlertBar: View {
 }
 
 struct BarFrame: Decodable {
+    let away: AwayFrame?
     let activity: ActivityFrame?
     let windows: [Snapshot.Window]
     let codex, claude: [ChatBurst]?
@@ -99,7 +100,7 @@ struct LimitGate {
     @Published private(set) var failure: String?
     @Published private(set) var current: BarNotice?
     @Published var history = AlertHistory() {
-        didSet { if history.unread != oldValue.unread { badge?(history.unread) } }
+        didSet { if history.unread != oldValue.unread { badge?(unread) } }
     }
     var viewingHistory = false
     var badge: ((Int) -> Void)?
@@ -109,6 +110,10 @@ struct LimitGate {
     private var process: Process?
     private var queue = [BarNotice]()
     private var timeout: Task<Void, Never>?
+    var unread: Int { history.unread + (away.unread ? 1 : 0) }
+    @Published private(set) var away = AwayMode() {
+        didSet { if away.unread != oldValue.unread { badge?(unread) } }
+    }
     @Published private(set) var activity: ActivityFrame?
     private var detector = DropDetector()
     private var lastBar = [Provider: Double]()
@@ -116,7 +121,10 @@ struct LimitGate {
 
     func start() {
         expiry = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.history.prune(Date()) }
+            Task { @MainActor in
+                self?.history.prune(Date())
+                self?.away.prune(Date().timeIntervalSince1970)
+            }
         }
         do { try run(Monitor.migrate()) }
         catch { failure = "Couldn’t start W alerts. Check Login Items and retry in Settings." }
@@ -131,6 +139,7 @@ struct LimitGate {
     }
 
     func stop() {
+        away.finish(gap: true)
         activity = nil
         detector = DropDetector()
         let old = process
@@ -142,7 +151,8 @@ struct LimitGate {
 
     func namesChanged() {
         history.hideNames()
-        guard options.bursts else { dismiss(); return }
+        away.hideNames()
+        guard options.bursts || options.awayEnabled else { dismiss(); return }
         do { try run(options, restart: true) }
         catch { failure = "Alerts paused. Retry in Settings." }
     }
@@ -154,12 +164,13 @@ struct LimitGate {
             return
         }
         stop()
+        if !choice.awayEnabled { away = AwayMode() }
         guard choice.enabled else { options = choice; return }
         let child = Process()
         let pipe = Pipe()
         child.executableURL = URL(fileURLWithPath: Monitor.engine)
         child.arguments = choice.arguments
-        if choice.bursts {
+        if choice.bursts || choice.awayEnabled {
             child.arguments?.append("--chat-links")
             if !UserDefaults.standard.bool(forKey: "hideTitles") { child.arguments?.append("--titles") }
         }
@@ -174,7 +185,8 @@ struct LimitGate {
                 for try await line in pipe.fileHandleForReading.bytes.lines {
                     let frame = try JSONDecoder().decode(BarFrame.self, from: Data(line.utf8))
                     let limits = await self?.options.claudeLimits == true ? ClaudeQuota.live.latestReadings() : []
-                    await self?.receive(frame, limits, child)
+                    let idle = frame.away == nil ? nil : AwayMode.idleSeconds()
+                    await self?.receive(frame, limits, child, idle)
                 }
             } catch {}
             await self?.lost(child)
@@ -187,9 +199,13 @@ struct LimitGate {
         failure = "Alerts paused. Retry in Settings."
     }
 
-    private func receive(_ frame: BarFrame, _ limits: [Snapshot.Window.Reading], _ child: Process) {
+    private func receive(_ frame: BarFrame, _ limits: [Snapshot.Window.Reading], _ child: Process, _ idleSeconds: Double?) {
         guard process === child else { return }
         let now = Date().timeIntervalSince1970
+        if options.awayEnabled, let sample = frame.away {
+            away.observe(sample, now: now, idle: idleSeconds)
+            if viewingHistory { away.markRead() }
+        }
         if activity != frame.activity { activity = frame.activity }
         for provider in Provider.allCases {
             var limitAlert = false
@@ -227,6 +243,16 @@ struct LimitGate {
         if history.record(notice, at: Date(), seen: viewingHistory) {
             queue.append(notice)
         }
+    }
+
+    func markHistoryRead() {
+        history.markRead()
+        away.markRead()
+    }
+
+    func clearHistory() {
+        history.clear()
+        away.clearReport()
     }
 
     func toggleMute(_ notice: BarNotice) {

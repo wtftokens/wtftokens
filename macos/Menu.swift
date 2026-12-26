@@ -433,7 +433,7 @@ struct Panel: View {
                 } else if !model.feedback {
                 if !model.settings {
                     Button { model.inbox = true } label: {
-                        Image(systemName: monitor.history.unread > 0 ? "bell.badge.fill" : "bell")
+                        Image(systemName: monitor.unread > 0 ? "bell.badge.fill" : "bell")
                             .frame(width: 23, height: 24)
                     }.buttonStyle(.plain).accessibilityLabel("Recent alerts").help("Recent alerts")
                 }

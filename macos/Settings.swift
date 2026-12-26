@@ -6,13 +6,14 @@ struct AlertOptions: Equatable, Codable {
     var bursts = false
     var claude = false
     var sustained = false
-    var smart, drops: Bool?
+    var smart, drops, away: Bool?
+    var awayEnabled: Bool { away == true }
     var smartEnabled: Bool { smart ?? true }
     var dropsEnabled: Bool { drops ?? true }
     var tokens = 50000
     var codexLimits: Bool { codexShort > 0 || codexWeek > 0 }
     var claudeLimits: Bool { claudeShort > 0 || claudeWeek > 0 }
-    var enabled: Bool { codexLimits || claudeLimits || bursts }
+    var enabled: Bool { codexLimits || claudeLimits || bursts || awayEnabled }
 
     init(arguments: [String] = []) {
         guard arguments.contains("--notify") else { return }
@@ -32,6 +33,7 @@ struct AlertOptions: Equatable, Codable {
 
     var arguments: [String] {
         var args = ["menu-watch"]
+        if awayEnabled { args += ["--away", String(tokens)] }
         if codexLimits { args.append("--codex-limits") }
         if bursts {
             args += ["--tokens", String(tokens)]
@@ -165,6 +167,17 @@ struct SettingsPanel: View {
                         model.refresh()
                     })).disabled(model.busy)
                     Text("Shows saved names in the menu and W alerts. Turn off for screen sharing.").font(.caption).foregroundStyle(Ink.muted)
+                }.insetSurface()
+                VStack(alignment: .leading, spacing: 7) {
+                    setting("Away Mode", isOn: Binding(get: { options.awayEnabled }, set: { options.away = $0 }))
+                    Text("After 10 minutes without input, check Codex and Claude Code for sustained high use or repeated failures. Test only. Nothing gets paused.")
+                        .font(.callout).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
+                    if options.awayEnabled {
+                        Text(monitor.away.unavailable ? "Waiting for the Mac idle timer." :
+                             monitor.away.current != nil ? "Checking activity while you’re away." :
+                             "Look in Recent alerts after you return.")
+                            .font(.caption.weight(.medium))
+                    }
                 }.insetSurface()
                 HStack {
                     Text("Alerts under the W").font(.headline)

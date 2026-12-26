@@ -6,7 +6,7 @@ Early development. No published packages. The CLI has been built and tested on A
 
 ## Install on Mac
 
-Private Beta 6 targets Apple silicon Macs running macOS 14 or later.
+Private Beta 7 targets Apple silicon Macs running macOS 14 or later.
 It is ad hoc signed. macOS may block downloaded copies until Developer ID
 signing and notarization are complete.
 
@@ -305,6 +305,8 @@ swiftc -parse-as-library -D PREVIEW -module-cache-path "$PWD/target/swift-cache"
 target/render-menu --verify-quota
 target/render-menu --verify-monitor
 target/render-menu --verify-smart
+target/render-menu --verify-away
+target/render-menu --away
 target/render-menu --alerts  # synthetic W banners in target/alert-pair.png
 target/render-menu --verify-links
 target/render-menu --verify-history
@@ -313,6 +315,19 @@ target/render-menu --history
 target/render-menu
 open target/menu-preview.png
 ```
+
+### Away Mode
+
+Turn on **W → Settings → Away Mode**. After 10 minutes without Mac
+input, the menu checks local Codex and Claude Code activity. It flags
+continued unusually heavy work or repeated Codex failures for review.
+Your regular alerts keep their existing settings. Claude Connect is
+optional for this feature.
+
+After you return, open the bell for **While you were away**. The latest
+nonempty check shows active chats and up to five examples. A flag means
+the chat is worth reviewing. This beta never pauses or messages a chat.
+The feature starts off on new installs. See [session control research](docs/SESSION_CONTROL.md).
 
 ### Will my allowance last?
 

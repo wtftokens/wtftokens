@@ -36,3 +36,4 @@
 - Beta 5 · Where did my usage go? and recent alerts
 - Adaptive alerts, Beta 6
 - Beta 6 · W banner emphasis
+- Away Mode, private Beta 7

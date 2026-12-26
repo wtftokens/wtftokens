@@ -98,3 +98,11 @@ statistics, activity flags and alert reasons. Baselines and pending drop
 checks live in memory and clear on quit. No new files, cloud training,
 account connections or permissions are needed. Disable Smart alerts to
 return to fixed chat thresholds.
+
+Away Mode is optional. The W reads the time since the last Mac input
+without capturing keystrokes, pointer positions or screen contents.
+When enabled, it observes both local providers even if chat banners
+are off. The latest nonempty report stays in memory for up to 24 hours,
+including up to five flagged chat details. Hide chat names to redact
+titles. Clear recent alerts, disable Away Mode or quit to remove the
+report. This feature sends no messages or session control commands.
