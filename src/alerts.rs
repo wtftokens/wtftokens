@@ -98,7 +98,7 @@ fn desktop_command(burst: bool) -> io::Result<Command> {
     if cfg!(target_os = "macos") {
         command = Command::new("/usr/bin/osascript");
         if burst {
-            command.args(["-e",r#"display notification "High token use in one session over five minutes. Check Activity." with title "wtftokens · Session alert""#]);
+            command.args(["-e",r#"display notification "One chat used a lot of tokens in five minutes. Check wtftokens." with title "wtftokens · Session alert""#]);
         } else {
             command.args(["-e", r#"display notification "Check allowance and active sessions before continuing." with title "wtftokens · Usage warning""#]);
         }
@@ -107,7 +107,7 @@ fn desktop_command(burst: bool) -> io::Result<Command> {
         if burst {
             command.args([
                 "wtftokens · Session alert",
-                "High token use in one session over five minutes. Check Activity.",
+                "One chat used a lot of tokens in five minutes. Check wtftokens.",
             ]);
         } else {
             command.args([

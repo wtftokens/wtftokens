@@ -28,3 +28,4 @@
 - Monochrome app and menu icons
 - First launch
 - Local DMG
+- Beta 1 local Claude Code support

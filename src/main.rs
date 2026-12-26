@@ -46,6 +46,8 @@ enum Command {
         until: i64,
         #[arg(long)]
         titles: bool,
+        #[arg(long)]
+        claude: bool,
     },
     /// Print the latest recorded account limits.
     Status,
@@ -59,12 +61,18 @@ enum Command {
         /// Include responses from this UTC day (YYYY-MM-DD).
         #[arg(long,value_parser=history::date)]
         day: Option<time::Date>,
+        /// Read Claude Code project transcripts.
+        #[arg(long)]
+        claude: bool,
     },
     /// Follow local updates until interrupted.
     Watch {
         /// Send generic desktop warnings on macOS or Linux.
         #[arg(long)]
         notify: bool,
+        /// Include Claude Code bursts when monitoring local sessions.
+        #[arg(long, requires = "notify", conflicts_with = "quota_only")]
+        with_claude: bool,
         /// Only notify for account allowance changes.
         #[arg(long,requires="notify",conflicts_with_all=["sessions_only","session_tokens"])]
         quota_only: bool,
@@ -97,6 +105,13 @@ fn sessions_dir() -> Option<PathBuf> {
                 .map(|home| PathBuf::from(home).join(".codex"))
         })
         .map(|dir| dir.join("sessions"))
+}
+
+fn claude_dir() -> Option<PathBuf> {
+    env::var_os("CLAUDE_CONFIG_DIR")
+        .map(PathBuf::from)
+        .or_else(|| env::var_os("HOME").map(|p| PathBuf::from(p).join(".claude")))
+        .map(|p| p.join("projects"))
 }
 
 fn reset_time(epoch: i64) -> String {
@@ -167,10 +182,39 @@ fn unix_time() -> i64 {
 
 fn main() -> io::Result<()> {
     let args = Args::parse();
+    let use_claude = matches!(
+        args.command,
+        Some(Command::Menu { claude: true, .. } | Command::Report { claude: true, .. })
+    );
     let root = args
         .sessions
-        .or_else(sessions_dir)
+        .or_else(|| {
+            if use_claude {
+                claude_dir()
+            } else {
+                sessions_dir()
+            }
+        })
         .ok_or_else(|| io::Error::other("set --sessions to a local session directory"))?;
+    if use_claude {
+        let now = unix_time();
+        let read = |day, range, titles| {
+            wtftokens::sessions::claude::history(&root, now, day, range, titles)
+                .map_err(|_| io::Error::other("cannot read Claude Code history"))
+        };
+        return match args.command {
+            Some(Command::Menu {
+                since,
+                until,
+                titles,
+                ..
+            }) => menu::send(read(None, Some(since..until), titles)?, vec![], None),
+            Some(Command::Report { by, day, .. }) => {
+                history::display(read(day, None, false)?, by, args.json)
+            }
+            _ => unreachable!(),
+        };
+    }
     let thresholds = Thresholds::new(args.warn_at, args.critical_at, args.rapid_points)
         .map_err(|message| io::Error::new(io::ErrorKind::InvalidInput, message))?;
     let mut meter = Meter::with_thresholds(thresholds);
@@ -217,14 +261,41 @@ fn main() -> io::Result<()> {
     let mut previous = None;
     let mut alerts = notify.then(alerts::Alerts::default);
     let mut notification_failed = false;
+    let both = matches!(
+        args.command,
+        Some(Command::Watch {
+            with_claude: true,
+            ..
+        })
+    );
+    let mut claude = wtftokens::sessions::claude::Watcher::default();
+    let mut claude_alerts = alerts::Alerts::default();
+    let mut next_scan = 0;
     loop {
-        reader
-            .scan_with_clock(&root, &mut meter, &unix_time)
-            .map_err(|_| io::Error::other("cannot read sessions directory; check --sessions"))?;
+        let clock = unix_time();
+        if both
+            && clock >= next_scan
+            && let (Some(dir), Some(limit)) = (claude_dir(), threshold)
+        {
+            next_scan = clock + 10;
+            if let Ok(rows) = claude.sessions(&dir, clock, limit)
+                && claude_alerts.update(&[], &rows).is_err()
+            {
+                notification_failed = true;
+            }
+        }
+        if !(both && !root.exists()) {
+            reader
+                .scan_with_clock(&root, &mut meter, &unix_time)
+                .map_err(|_| {
+                    io::Error::other("cannot read sessions directory; check --sessions")
+                })?;
+        }
         if let Some(Command::Menu {
             since,
             until,
             titles,
+            ..
         }) = args.command
         {
             let now = unix_time();
@@ -234,7 +305,7 @@ fn main() -> io::Result<()> {
             }
             return menu::send(history, meter.status(now), meter.forecast(now));
         }
-        if let Some(Command::Report { by, day }) = args.command {
+        if let Some(Command::Report { by, day, .. }) = args.command {
             return history::display(reader.history(unix_time(), day), by, args.json);
         }
         if matches!(args.command, Some(Command::Sessions)) {

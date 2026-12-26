@@ -484,9 +484,13 @@ impl Reader {
             let Some(title) = record["thread_name"].as_str() else {
                 continue;
             };
-            let clean=title.chars().filter(|c|!c.is_control() && !matches!(c,'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}'|'\u{200e}'|'\u{200f}')).take(120).collect::<String>();
-            let clean = clean.split_whitespace().collect::<Vec<_>>().join(" ");
-            row.title = (!clean.is_empty()).then_some(clean);
+            row.title = clean_title(title);
         }
     }
+}
+
+pub(crate) fn clean_title(title: &str) -> Option<String> {
+    let clean=title.chars().filter(|c|!c.is_control() && !matches!(c,'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}'|'\u{200e}'|'\u{200f}')).take(120).collect::<String>();
+    let clean = clean.split_whitespace().collect::<Vec<_>>().join(" ");
+    (!clean.is_empty()).then_some(clean)
 }

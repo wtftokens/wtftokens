@@ -1,4 +1,5 @@
 //! Reconstruct Codex threads without retaining commands or exposing identifiers.
+pub mod claude;
 pub mod report;
 use crate::retries::{Attempt, loops};
 use crate::usage::{Evidence, Responses, Sample};

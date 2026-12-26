@@ -218,3 +218,22 @@ is included in the app. The disk image has a standard Applications link
 and a custom volume icon. The packaging script checks the architecture,
 verifies the read-only UDZO image and Finder metadata, checks signatures,
 copies the app out, ejects the volume and runs an empty-session smoke test.
+
+## Claude Code
+
+The second local adapter reads bounded, newline-terminated project JSONL
+records, including subagents. The latest nonzero observation per message
+within a transcript replaces earlier streaming updates. The shared report
+excludes conflicts across threads. Hashes stay in process. A root chat
+groups helpers by session and agent identity. Start times reflect the
+earliest counted reply. Four readers at most scan a selected history.
+The Claude watcher checks recently modified files every ten seconds and
+reuses unchanged numeric results. A changed recent transcript is reread.
+The two providers have independent burst latches. Only Codex feeds Meter.
+
+As described in Anthropic's [cache accounting guide](https://platform.claude.com/docs/en/build-with-claude/prompt-caching),
+total input includes normal input, cache writes and cache reads. Fresh
+work counts normal input, cache writes and output. Cache reads appear
+separately. This is an activity measure, not a bill or plan percentage.
+Records over one MiB, unfinished lines, conflicting messages, per-thread
+limits and missing transcripts can all reduce coverage.
