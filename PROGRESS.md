@@ -32,3 +32,4 @@
 - Private beta 1
 - Claude Code allowance and private beta 2
 - Beta 3 · W alerts
+- Beta 4 · Open chat from W alerts

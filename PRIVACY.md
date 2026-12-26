@@ -38,17 +38,22 @@ therefore reveal project names. Keep it private when screen sharing.
 The normal CLI reports and desktop notifications omit those names.
 
 The W bar can show the provider, remaining percentage, reset time or
-recent token volume during screen sharing. It omits chat and project
-names. The menu stores alert preferences and reset times locally to
+recent token volume during screen sharing. When Show chat names is
+enabled, a chat alert also displays the saved title. Turn it off before
+sharing. The private watcher pipe passes the affected chat UUID for
+navigation even with names hidden. Clicking Open chat passes that UUID to
+the desktop app via a local Codex URL or the Claude CLI's desktop resume
+arguments. OS URL handling and process inspection may expose that ID.
+The receiving app handles its own data and connectivity. The menu stores alert preferences and reset times locally to
 avoid repeated warnings. The bar does not go to Notification Center
 and may appear during Focus. Quit wtftokens to pause it.
 No chat text is used to name projects.
 
 New Mac installations ask whether to show saved Codex chat titles. The switch starts off. Existing installations retain their choice. These may contain
-private information. Turn off **Show Codex chat names** before sharing
+private information. Turn off **Show chat names** before sharing
 your screen to skip the local title index and show project labels instead.
 This switch stores a boolean in app preferences. Titles pass through the
-private menu pipe only and are never saved by wtftokens or sent in alerts.
+private menu pipes and are never saved by wtftokens or sent to Notification Center.
 No prompts are read to invent missing titles.
 
 ## Private beta

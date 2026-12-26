@@ -6,7 +6,7 @@ Early development. No published packages. The CLI has been built and tested on A
 
 ## Install on Mac
 
-Private Beta 3 targets Apple silicon Macs running macOS 14 or later.
+Private Beta 4 targets Apple silicon Macs running macOS 14 or later.
 It is ad hoc signed. macOS may block downloaded copies until Developer ID
 signing and notarization are complete.
 
@@ -242,13 +242,23 @@ once per reset and threshold. Claude limits require **Connect**.
 in five minutes. **Only sustained use** also requires three responses
 spanning at least two minutes, with at least half the selected volume
 remaining after excluding the biggest response. The bar disappears after
-ten seconds. Click it to review the provider or use × to dismiss it.
+ten seconds. Click an allowance alert to review the provider. Click a
+chat alert to open its conversation, or × to dismiss. A helper points
+to its parent chat. Each new crossing gets its own alert per root chat.
 **Preview bar** shows an example without changing alert settings.
 
 The W menu replaces its previous system notification job on upgrade.
 Closing the pop-up or Terminal leaves alerts active. Quitting wtftokens
 pauses them. Enable **Open the menu at login** to bring them back at login.
-**Show chat names** uses local titles in the menu. Alerts omit names.
+**Show chat names** includes saved titles in the menu and on the W bar.
+Turn it off before sharing your screen. Links still work with titles hidden.
+
+[Codex local chat links](https://learn.chatgpt.com/docs/app/commands)
+open in the desktop app. Claude Code uses
+[Claude Desktop resume](https://code.claude.com/docs/en/desktop#coming-from-the-cli)
+with an installed CLI and eligible subscription. Claude cannot move
+sessions still running in a terminal or in the background. If the link
+is missing or the handoff fails, wtftokens shows the alert in usage review.
 The separate CLI command `watch --notify` still uses system notifications.
 
 Keep the app in Applications so login and alert paths stay valid.
@@ -268,6 +278,7 @@ For a synthetic layout preview, run
 swiftc -parse-as-library -D PREVIEW -module-cache-path "$PWD/target/swift-cache" macos/*.swift -o target/render-menu
 target/render-menu --verify-quota
 target/render-menu --verify-monitor
+target/render-menu --verify-links
 target/render-menu
 open target/menu-preview.png
 ```

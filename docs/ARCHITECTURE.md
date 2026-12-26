@@ -260,3 +260,20 @@ require an absent or exactly matching command. The menu passes a read-only
 file descriptor to a separate Rust Meter via menu --claude --quota-input.
 Expired limits are hidden. Forecast guards are shared with Codex.
 This assumes one account per installation and a stable app location.
+
+## Chat links in the W bar
+
+The menu requests --chat-links on its private watcher pipe and --titles
+only with names enabled. Changing that preference clears pending chat
+notices and restarts the chat reader. Plain CLI alerts retain generic text.
+Use newly latched labels, sort by volume and follow exact lineage to the
+root. Coalesce simultaneous helpers per root. Match a UUID against the
+same process-local session hash before passing it to the menu. Codex
+uses rollout filenames or the local title index. Claude uses the root
+transcript filename, including for subagents with an older parent file.
+Only look up titles on a crossing. Avoid prompt-derived names.
+
+Swift accepts canonical UUIDs, targets the installed Codex bundle or
+runs Claude with separate --desktop and --resume arguments on click.
+The launcher never passes a prompt, title or transcript-provided directory.
+A missing target or a failed handoff opens a usage card in the menu.

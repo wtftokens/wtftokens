@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 app="target/macos/wtftokens.app"
 py=target/dmg-env/bin/python
 layout=macos/Installer/layout.py
-name=wtftokens-0.1.0-beta.3-arm64
+name=wtftokens-0.1.0-beta.4-arm64
 if [[ ! -x "$py" ]]; then
     echo "Prepare the packaging environment as described in README.md." >&2
     exit 1
