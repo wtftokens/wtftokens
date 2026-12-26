@@ -64,8 +64,8 @@ struct DropDetector {
                     tracks[provider] = nil
                     let points = delta.formatted(.number.precision(.fractionLength(0...1)))
                     let time = Date(timeIntervalSince1970: r.at).formatted(date: .abbreviated, time: .shortened)
-                    return BarNotice(provider: provider, title: (short ? "5-hour" : "Weekly") + " allowance fell \(points) points",
-                                     detail: "No matching work on this Mac · Review usage", dropTime: time)
+                    return .drop(provider, title: (short ? "5-hour" : "Weekly") + " allowance fell \(points) points",
+                                     time: time)
                 }
             } else {
                 track.pending = nil

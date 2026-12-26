@@ -35,3 +35,4 @@
 - Beta 4 · Open chat from W alerts
 - Beta 5 · Where did my usage go? and recent alerts
 - Adaptive alerts, Beta 6
+- Beta 6 · W banner emphasis

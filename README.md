@@ -305,6 +305,7 @@ swiftc -parse-as-library -D PREVIEW -module-cache-path "$PWD/target/swift-cache"
 target/render-menu --verify-quota
 target/render-menu --verify-monitor
 target/render-menu --verify-smart
+target/render-menu --alerts  # synthetic W banners in target/alert-pair.png
 target/render-menu --verify-links
 target/render-menu --verify-history
 target/render-menu --usage

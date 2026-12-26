@@ -2,8 +2,21 @@
 import SwiftUI
 
 @main @MainActor struct Preview {
+    static var exampleSpike: BarNotice {
+        let burst = ChatBurst(tokens: 186000, id: "12345678-1234-4321-8123-000000000001",
+                              title: "Plan a weekend in Kyoto", helper: false, reason: "unusual")
+        return .chat(.codex, burst: burst, sustained: false)
+    }
+
     static func main() throws {
         if CommandLine.arguments.contains("--verify-smart") {
+            func checkWarning(_ notice: BarNotice, _ label: String) {
+                let line = notice.bannerDetail
+                precondition(String(line.characters) == notice.detail)
+                let highlighted = line.runs.filter { $0.foregroundColor != nil }
+                precondition(highlighted.count == 1 && String(line[highlighted[0].range].characters) == label)
+            }
+            checkWarning(exampleSpike, "Above usual")
             let legacy = AlertOptions(arguments: ["--notify", "--with-claude"])
             var options = try JSONDecoder().decode(AlertOptions.self, from: JSONEncoder().encode(legacy))
             precondition(options.arguments.contains("--smart") && options.dropsEnabled)
@@ -24,6 +37,7 @@ import SwiftUI
                         idle: tick != 45 || interruption != "busy", now: now, options: options,
                         limitAlert: tick == 45 && interruption == "limit") {
                         precondition(tick == 80 && notice.dropTime != nil)
+                        checkWarning(notice, "No matching work")
                         notices.append(notice)
                     }
                     if !interruption.isEmpty && tick == 100 { break }
@@ -187,14 +201,19 @@ import SwiftUI
         let welcome = CommandLine.arguments.contains("--welcome")
         let missing = CommandLine.arguments.contains("--missing")
         if CommandLine.arguments.contains("--bar") { BarMonitor.shared.preview(model.provider) }
-        let content = welcome ? AnyView(Welcome(found: !missing, complete: {})) : AnyView(Panel(model: model))
+        let alerts = CommandLine.arguments.contains("--alerts")
+        let pair = VStack(spacing: 14) {
+            AlertBar(notice: exampleSpike, open: {}, dismiss: {})
+            AlertBar(notice: .drop(.codex, title: "5-hour allowance fell 7 points", time: "Now"), open: {}, dismiss: {})
+        }.frame(width: 374).padding(14)
+        let content = alerts ? AnyView(pair) : welcome ? AnyView(Welcome(found: !missing, complete: {})) : AnyView(Panel(model: model))
         let view = NSHostingView(rootView: content)
         view.appearance = NSApp.appearance
         view.frame.size = view.fittingSize
         view.layoutSubtreeIfNeeded()
         let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
         view.cacheDisplay(in: view.bounds, to: bitmap)
-        let name = model.inbox ? "history" : usage ? (model.provider == .claude ? "claude-usage" : "usage") : model.feedback ? "feedback" : model.provider == .claude ? "claude" : welcome ? (missing ? "waiting" : "welcome") : model.settings ? "settings" : model.reviewing ? "review" : "menu-preview"
+        let name = alerts ? "alert-pair" : model.inbox ? "history" : usage ? (model.provider == .claude ? "claude-usage" : "usage") : model.feedback ? "feedback" : model.provider == .claude ? "claude" : welcome ? (missing ? "waiting" : "welcome") : model.settings ? "settings" : model.reviewing ? "review" : "menu-preview"
         let suffix = dark ? "-dark" : ""
         let path = "target/\(name)\(suffix).png"
         try bitmap.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: path))

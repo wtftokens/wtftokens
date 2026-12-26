@@ -10,6 +10,22 @@ struct BarNotice {
     var destination: String?
     var summary: String?
     var dropTime: String?
+    var warning: String?
+
+    var bannerDetail: AttributedString {
+        var line = AttributedString(detail)
+        if let warning, let range = line.range(of: warning) {
+            line[range].foregroundColor = Color(red: 1, green: 0.42, blue: 0.42)
+            line[range].inlinePresentationIntent = .stronglyEmphasized
+        }
+        return line
+    }
+
+    static func drop(_ provider: Provider, title: String, time: String) -> Self {
+        let warning = "No matching work"
+        return Self(provider: provider, title: title, detail: warning + " on this Mac · Review usage",
+                    dropTime: time, warning: warning)
+    }
 
     static func chat(_ provider: Provider, burst: ChatBurst, sustained: Bool) -> Self {
         let count = burst.tokens.formatted(.number.notation(.compactName).precision(.significantDigits(1...3)))
@@ -19,7 +35,8 @@ struct BarNotice {
         let summary = (burst.helper ? "Helper · " : "") + usage
         let action = burst.destination == nil ? "Review usage" : "Open chat ↗"
         return Self(provider: provider, title: burst.title ?? fallback,
-                    detail: summary + " · " + action, review: true, destination: burst.destination, summary: summary)
+                    detail: summary + " · " + action, review: true, destination: burst.destination, summary: summary,
+                    warning: reason)
     }
 }
 
@@ -36,7 +53,7 @@ struct AlertBar: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text((notice.preview ? "Preview" : notice.provider.rawValue) + " · " + notice.title)
                             .font(.system(size: 13, weight: .semibold, design: .rounded))
-                        Text(notice.detail).font(.system(size: 12)).foregroundStyle(.white.opacity(0.82))
+                        Text(notice.bannerDetail).font(.system(size: 12)).foregroundStyle(.white.opacity(0.82))
                     }.lineLimit(1).minimumScaleFactor(0.8)
                     Spacer(minLength: 0)
                 }.contentShape(Rectangle())
@@ -220,7 +237,7 @@ struct LimitGate {
 
     func preview(_ provider: Provider) {
         let title = UserDefaults.standard.bool(forKey: "hideTitles") ? nil : "Plan a weekend in Kyoto"
-        let sample = ChatBurst(tokens: 72000, id: "00000000-0000-4000-8000-000000000001", title: title, helper: false)
+        let sample = ChatBurst(tokens: 72000, id: "00000000-0000-4000-8000-000000000001", title: title, helper: false, reason: "unusual")
         var example = BarNotice.chat(provider, burst: sample, sustained: true)
         example.preview = true
         queue.insert(example, at: 0)
