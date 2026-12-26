@@ -170,3 +170,34 @@ Recent gaps, conflicts and incomplete threads suppress alerts. Simultaneous
 crossings share a banner. A thread must clear and wait at least five minutes
 from its last alert to rearm. Restarting resets this state. This is a
 volume signal and does not imply waste or a billing amount.
+
+## Mac menu bar
+
+Open wtftokens.app and click the three-bar chart near the clock. The weekly
+card shows the last recorded allowance and its timestamp. Choose Today,
+Yesterday or All time for detailed local usage. Expand a chat to separate
+main chat work, helpers and reused input. Projects can have multiple chats.
+Fresh tokens are uncached input plus output. Their shares cannot tell you
+how much weekly allowance each chat consumed.
+
+Warnings above the date selector refer to current activity. They suggest
+things to check before continuing. The app never interrupts Codex.
+Quit menu leaves any separately installed notification watcher running.
+The menu does not register a login item.
+
+To build locally on a Mac with Rust and Xcode command line tools, run
+
+```sh
+bash macos/build.sh
+target/macos/wtftokens.app/Contents/MacOS/wtftokens --check
+open target/macos/wtftokens.app
+```
+
+The check reads the local Codex sessions and prints only aggregate counts.
+For a synthetic layout preview, run
+
+```sh
+swiftc -parse-as-library -D PREVIEW -module-cache-path "$PWD/target/swift-cache" macos/*.swift -o target/render-menu
+target/render-menu
+open target/menu-preview.png
+```

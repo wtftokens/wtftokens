@@ -20,3 +20,4 @@
 - Historical reports
 - Fast session alerts
 - Menu accounting
+- Native menu bar alpha

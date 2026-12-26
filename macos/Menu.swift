@@ -1,0 +1,344 @@
+import AppKit
+import SwiftUI
+
+enum Period: String, CaseIterable {
+    case today = "Today", yesterday = "Yesterday", all = "All time"
+
+    func bounds(at now: Date, calendar: Calendar = .current) -> (Int, Int) {
+        let start = calendar.startOfDay(for: now)
+        let prior = calendar.date(byAdding: .day, value: -1, to: start)!
+        switch self {
+        case .today: return (Int(start.timeIntervalSince1970), Int(now.timeIntervalSince1970) + 1)
+        case .yesterday: return (Int(prior.timeIntervalSince1970), Int(start.timeIntervalSince1970))
+        case .all: return (0, Int(now.timeIntervalSince1970) + 1)
+        }
+    }
+}
+
+struct Snapshot: Decodable {
+    struct Window: Decodable {
+        struct Reading: Decodable {
+            let minutes: Int
+            let used: Double
+            let reset, at: TimeInterval
+        }
+        let reading: Reading
+        let expired: Bool
+    }
+    struct Chat: Decodable {
+        let project: String?
+        let started: TimeInterval
+        let work, reused, helpers: Int
+        let active: Bool
+    }
+    struct Alert: Decodable {
+        let project: String?
+        let started: TimeInterval
+        let helper: Bool
+        let issue: String
+        var advice: String {
+            switch issue {
+            case "retry": return "The same command keeps failing. Pause the chat and check the error."
+            case "runaway": return "Heavy use has continued for several minutes. Check that the chat is making progress."
+            case "cache": return "Codex is reusing less text. Avoid resending long instructions if you can."
+            default: return "At least 50,000 fresh tokens in five minutes. Pause the chat if this was unexpected."
+            }
+        }
+    }
+    let windows: [Window]
+    let chats: [Chat]
+    let alerts: [Alert]
+    let active: Int
+    let partial: Bool
+    var work: Int { chats.reduce(0) { $0 + $1.work } }
+    var reused: Int { chats.reduce(0) { $0 + $1.reused } }
+    var helpers: Int { chats.reduce(0) { $0 + $1.helpers } }
+}
+
+func readSnapshot(_ period: Period) throws -> Snapshot {
+    let (from, to) = period.bounds(at: Date())
+    let process = Process()
+    process.executableURL = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("engine")
+    process.arguments = ["menu", String(from), String(to)]
+    let pipe = Pipe()
+    process.standardOutput = pipe
+    process.standardError = FileHandle.nullDevice
+    try process.run()
+    let data = pipe.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+    guard process.terminationStatus == 0 else { throw CocoaError(.fileReadUnknown) }
+    return try JSONDecoder().decode(Snapshot.self, from: data)
+}
+
+@MainActor final class Model: ObservableObject {
+    @Published var period = Period.today
+    @Published var snapshot: Snapshot?
+    @Published var busy = false
+    @Published var failed = false
+
+    func refresh() {
+        guard !busy else { return }
+        busy = true
+        let selected = period
+        Task {
+            let result = await Task.detached(priority: .utility) { try? readSnapshot(selected) }.value
+            busy = false
+            guard period == selected else { refresh(); return }
+            failed = result == nil
+            snapshot = result
+        }
+    }
+}
+
+private let teal = Color(red: 0.03, green: 0.63, blue: 0.56)
+private let violet = Color(red: 0.54, green: 0.46, blue: 0.95)
+private func compact(_ count: Int) -> String {
+    count.formatted(.number.notation(.compactName).precision(.significantDigits(1...3)).locale(Locale(identifier: "en_US")))
+}
+private func moment(_ seconds: TimeInterval) -> String {
+    Date(timeIntervalSince1970: seconds).formatted(.dateTime.month(.abbreviated).day().hour().minute())
+}
+
+struct Allowance: View {
+    let snapshot: Snapshot
+    var body: some View {
+        let week = snapshot.windows.first { $0.reading.minutes == 10080 && !$0.expired }?.reading
+        VStack(alignment: .leading, spacing: 11) {
+            HStack {
+                Text("Weekly allowance").fontWeight(.medium)
+                Spacer()
+                Image(systemName: "calendar.badge.clock").foregroundStyle(.mint)
+            }
+            if let week {
+                let remaining = min(100, max(0, 100 - week.used))
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    Text(remaining.formatted(.number.precision(.fractionLength(0...1))) + "%")
+                        .font(.system(size: 34, weight: .semibold, design: .rounded))
+                    Text("left").foregroundStyle(.white.opacity(0.8))
+                    Spacer()
+                    Text("Resets " + moment(week.reset)).font(.caption)
+                }
+                GeometryReader { g in
+                    Capsule().fill(.white.opacity(0.16)).overlay(alignment: .leading) {
+                        Capsule().fill(remaining <= 10 ? Color.orange : Color.mint)
+                            .frame(width: g.size.width * remaining / 100)
+                    }
+                }.frame(height: 6)
+                Text("Last reported " + moment(week.at)).font(.caption).foregroundStyle(.white.opacity(0.8))
+            } else {
+                Text("Waiting for Codex to report a new limit.").font(.callout)
+            }
+        }
+        .foregroundStyle(.white).padding(16)
+        .background(LinearGradient(colors: [Color(red: 0.08, green: 0.14, blue: 0.22),
+            Color(red: 0.06, green: 0.26, blue: 0.28)], startPoint: .topLeading, endPoint: .bottomTrailing),
+                    in: RoundedRectangle(cornerRadius: 16))
+    }
+}
+
+struct ChatRow: View {
+    let chat: Snapshot.Chat
+    let total: Int
+    @State private var expanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Button { expanded.toggle() } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                        .font(.caption.bold()).foregroundStyle(.secondary).frame(width: 10)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(chat.project ?? "Codex chat").fontWeight(.medium).lineLimit(1).truncationMode(.middle)
+                        Text("Started " + moment(chat.started) + (chat.active ? " · Active now" : ""))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 3) {
+                        Text(compact(chat.work)).fontWeight(.semibold).monospacedDigit()
+                        if total > 0 {
+                            Text((Double(chat.work) / Double(total)).formatted(.percent.precision(.fractionLength(0))))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }.contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            if expanded {
+                VStack(spacing: 5) {
+                    LabeledContent("Main chat", value: (chat.work - chat.helpers).formatted())
+                    LabeledContent("Helpers", value: chat.helpers.formatted())
+                    Divider()
+                    LabeledContent("Reused text, counted separately", value: chat.reused.formatted())
+                }.font(.callout).padding(10).background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 9))
+            }
+        }.padding(.vertical, 4)
+    }
+}
+
+struct Usage: View {
+    let data: Snapshot
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(compact(data.work)).font(.system(size: 26, weight: .semibold, design: .rounded))
+                Text("fresh tokens").foregroundStyle(.secondary)
+            }
+            if data.work > 0 {
+                GeometryReader { g in
+                    HStack(spacing: 0) {
+                        teal.frame(width: g.size.width * CGFloat(data.work - data.helpers) / CGFloat(data.work))
+                        violet
+                    }.clipShape(Capsule())
+                }.frame(height: 9)
+                HStack {
+                    Circle().fill(teal).frame(width: 8)
+                    Text("Main chats " + compact(data.work - data.helpers))
+                    Spacer()
+                    Circle().fill(violet).frame(width: 8)
+                    Text("Helpers " + compact(data.helpers))
+                }.frame(height: 14).font(.callout)
+            }
+            Text(data.chats.isEmpty ? "No detailed usage for this period. Try another date." :
+                "Fresh tokens cover new input and replies. Codex also reused \(compact(data.reused)) tokens. Chat percentages show each share of fresh tokens.")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            ForEach(Array(data.chats.enumerated()), id: \.offset) { _, chat in
+                Divider()
+                ChatRow(chat: chat, total: data.work)
+            }
+            if data.partial {
+                Label("Some records lack usable details. Totals may be incomplete.", systemImage: "info.circle")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
+struct Advice: View {
+    let alert: Snapshot.Alert
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Label("Check now · " + (alert.project ?? "Codex chat"), systemImage: "exclamationmark.triangle.fill")
+                .fontWeight(.semibold).lineLimit(1)
+            Text((alert.helper ? "Helper · " : "") + "Chat started " + moment(alert.started)).font(.caption)
+            Text(alert.advice).fixedSize(horizontal: false, vertical: true)
+        }.frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12).background(Color.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+    }
+}
+
+struct Breakdown: View {
+    @ObservedObject var model: Model
+    let data: Snapshot
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Allowance(snapshot: data)
+                ForEach(Array(data.alerts.enumerated()), id: \.offset) { _, alert in
+                    Advice(alert: alert)
+                }
+                Text("Where your tokens went").font(.headline)
+                Picker("Period", selection: $model.period) {
+                    ForEach(Period.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }.labelsHidden().pickerStyle(.segmented).disabled(model.busy)
+                Usage(data: data).id(model.period)
+            }.padding(.horizontal, 18).padding(.bottom, 16)
+        }
+    }
+}
+
+struct Panel: View {
+    @ObservedObject var model: Model
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Image(systemName: "chart.bar.fill").foregroundStyle(teal)
+                Text("wtftokens").font(.system(size: 16, weight: .bold, design: .rounded))
+                Spacer()
+                if let data = model.snapshot {
+                    Text(data.active == 0 ? "No active sessions" : "\(data.active) active now")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                Button { model.refresh() } label: { Image(systemName: "arrow.clockwise") }
+                    .buttonStyle(.plain).disabled(model.busy).help("Refresh usage").accessibilityLabel("Refresh usage")
+            }.padding(.horizontal, 18).padding(.vertical, 14)
+            if let data = model.snapshot {
+                Breakdown(model: model, data: data)
+            } else {
+                Spacer()
+                if model.failed {
+                    Label("Couldn't read Codex usage", systemImage: "folder.badge.questionmark").font(.headline)
+                    Text("Open Codex and start a chat, then refresh.").foregroundStyle(.secondary).padding(8)
+                    Button("Try again") { model.refresh() }
+                } else {
+                    ProgressView("Reading local usage…")
+                }
+                Spacer()
+            }
+            Divider()
+            HStack {
+                Label("Codex · On this Mac", systemImage: "lock.fill").foregroundStyle(.secondary)
+                Spacer()
+                Button("Quit menu") { NSApp.terminate(nil) }.buttonStyle(.plain)
+                    .help("The separate background monitor will keep running if installed.")
+            }.font(.callout).padding(.horizontal, 18).padding(.vertical, 11)
+        }.frame(width: 374, height: 572)
+        .background(Color(nsColor: .windowBackgroundColor))
+        .onChange(of: model.period) { _, _ in model.snapshot = nil; model.refresh() }
+    }
+}
+
+#if !PREVIEW
+@main @MainActor final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
+    private var item: NSStatusItem!
+    private let popover = NSPopover()
+    private let model = Model()
+    private var timer: Timer?
+
+    static func main() {
+        if CommandLine.arguments.contains("--check") {
+            do {
+                for period in Period.allCases {
+                    let data = try readSnapshot(period)
+                    guard data.helpers <= data.work else { exit(1) }
+                    print(period.rawValue, data.chats.count, "chats,", data.work, "fresh tokens")
+                }
+                return
+            } catch { exit(1) }
+        }
+        let app = NSApplication.shared
+        let delegate = App()
+        app.delegate = delegate
+        withExtendedLifetime(delegate) { app.run() }
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        let button = item.button!
+        button.image = NSImage(systemSymbolName: "chart.bar.fill", accessibilityDescription: "wtftokens")
+        button.toolTip = "wtftokens · Codex usage"
+        button.target = self
+        button.action = #selector(toggle)
+        popover.behavior = .transient
+        popover.delegate = self
+        popover.contentViewController = NSHostingController(rootView: Panel(model: model))
+        toggle()
+    }
+
+    @objc func toggle() {
+        if popover.isShown { popover.performClose(nil); return }
+        guard let button = item.button else { return }
+        model.refresh()
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        timer = Timer.scheduledTimer(timeInterval: 30, target: self, selector: #selector(refresh), userInfo: nil, repeats: true)
+    }
+    @objc func refresh() { model.refresh() }
+    func popoverDidClose(_ notification: Notification) {
+        timer?.invalidate()
+        timer = nil
+        model.snapshot = nil
+    }
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !popover.isShown { toggle() }
+        return true
+    }
+}
+#endif

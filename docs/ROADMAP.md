@@ -18,3 +18,7 @@
 Local reports and opt-in session volume alerts are implemented. Remaining
 validation includes visible delivery under desktop permission and Focus
 settings and long-running alert frequency on varied workloads.
+
+The first native Mac menu is available locally. Next evaluate readability
+with nontechnical users, keyboard and VoiceOver navigation, optional login
+launch and consent controls for project labels before wider distribution.
