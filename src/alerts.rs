@@ -21,14 +21,18 @@ pub(crate) struct Bursts {
 impl Bursts {
     // Keep the latch while above threshold, and for five minutes after sending.
     pub(crate) fn check(&mut self, hot: &[usize], now: Instant) -> bool {
+        !self.crossings(hot, now).is_empty()
+    }
+
+    pub(crate) fn crossings(&mut self, hot: &[usize], now: Instant) -> Vec<usize> {
         self.sent.retain(|id, at| {
             now.duration_since(*at) < Duration::from_secs(300) || hot.contains(id)
         });
-        let mut changed = false;
+        let mut changed = Vec::new();
         for &id in hot {
             if let std::collections::btree_map::Entry::Vacant(entry) = self.sent.entry(id) {
                 entry.insert(now);
-                changed = true;
+                changed.push(id);
             }
         }
         changed

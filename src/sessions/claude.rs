@@ -280,6 +280,42 @@ pub struct Watcher {
     index: Index,
 }
 impl Watcher {
+    // Resolve a helper through its parent transcript, even if the parent hasn't
+    // changed recently enough to be in the live cache.
+    pub fn alert_target(
+        &self,
+        label: usize,
+        titles: bool,
+        now: i64,
+    ) -> (Option<String>, Option<String>) {
+        for path in self.cache.keys() {
+            let Some(parent) = path.parent() else {
+                continue;
+            };
+            let root = if parent.file_name().is_some_and(|s| s == "subagents") {
+                let Some(dir) = parent.parent() else { continue };
+                dir.with_extension("jsonl")
+            } else {
+                path.clone()
+            };
+            let Some(id) = root.file_stem().and_then(|s| s.to_str()) else {
+                continue;
+            };
+            if !self.index.matches_uuid(label, id) {
+                continue;
+            }
+            let title = if titles && root.symlink_metadata().is_ok_and(|m| m.is_file()) {
+                parse(&root, now, true)
+                    .ok()
+                    .and_then(|mut f| f.titles.remove(&KEYS.hash_one(id)).map(|(_, name)| name))
+            } else {
+                None
+            };
+            return (Some(id.to_owned()), title);
+        }
+        (None, None)
+    }
+
     pub fn sessions(&mut self, dir: &Path, now: i64, threshold: u64) -> io::Result<Vec<Session>> {
         let mut files = Vec::new();
         let mut data = Summary::default();

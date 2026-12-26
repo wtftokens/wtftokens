@@ -346,6 +346,18 @@ pub(crate) struct Index {
 }
 
 impl Index {
+    pub(crate) fn matches_uuid(&self, label: usize, id: &str) -> bool {
+        id.len() == 36
+            && id.bytes().enumerate().all(|(i, c)| {
+                if matches!(i, 8 | 13 | 18 | 23) {
+                    c == b'-'
+                } else {
+                    c.is_ascii_hexdigit()
+                }
+            })
+            && self.labels.get(&KEYS.hash_one(id)) == Some(&label)
+    }
+
     pub(crate) fn label_for(&self, id: &Value) -> Option<usize> {
         self.labels.get(&key(id)?).copied()
     }

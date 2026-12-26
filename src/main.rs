@@ -44,6 +44,10 @@ enum Command {
     #[command(hide = true)]
     MenuWatch {
         #[arg(long)]
+        chat_links: bool,
+        #[arg(long, requires = "chat_links")]
+        titles: bool,
+        #[arg(long)]
         codex_limits: bool,
         #[arg(long)]
         claude_chats: bool,
@@ -211,13 +215,25 @@ fn main() -> io::Result<()> {
         })
         .ok_or_else(|| io::Error::other("set --sessions to a local session directory"))?;
     if let Some(Command::MenuWatch {
+        chat_links,
+        titles,
         codex_limits,
         claude_chats,
         sustained,
         tokens,
     }) = args.command
     {
-        return menu_watch::run(&root, codex_limits, claude_chats, sustained, tokens);
+        if chat_links && io::stdout().is_terminal() {
+            return Err(io::Error::other("chat links require a private menu pipe"));
+        }
+        return menu_watch::run(
+            &root,
+            codex_limits,
+            claude_chats,
+            sustained,
+            tokens,
+            chat_links.then_some(titles),
+        );
     }
     if use_claude {
         let now = unix_time();

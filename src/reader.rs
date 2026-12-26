@@ -455,6 +455,42 @@ fn compact_type(record: &[u8]) -> Option<&[u8]> {
 impl Reader {
     /// Only called for a menu request with title display enabled. No prompt fallback.
     pub fn add_titles(&self, history: &mut crate::sessions::report::History, path: &Path) {
+        let mut rows: HashMap<_, _> = history.sessions.iter_mut().map(|s| (s.label, s)).collect();
+        self.visit_index(path, |label, _, title| {
+            if let Some(row) = rows.get_mut(&label) {
+                row.title = clean_title(title);
+            }
+        });
+    }
+
+    pub fn alert_target(
+        &self,
+        root: &Path,
+        target: usize,
+        titles: bool,
+    ) -> (Option<String>, Option<String>) {
+        let mut id = self.cursors.keys().find_map(|path| {
+            let stem = path.file_stem()?.to_str()?;
+            let candidate = stem.get(stem.len().checked_sub(36)?..)?;
+            self.index
+                .matches_uuid(target, candidate)
+                .then(|| candidate.to_owned())
+        });
+        let mut title = None;
+        if titles && let Some(home) = root.parent() {
+            self.visit_index(&home.join("session_index.jsonl"), |label, value, name| {
+                if label == target {
+                    title = clean_title(name);
+                    if self.index.matches_uuid(target, value) {
+                        id = Some(value.to_owned());
+                    }
+                }
+            });
+        }
+        (id, title)
+    }
+
+    fn visit_index(&self, path: &Path, mut visit: impl FnMut(usize, &str, &str)) {
         const LIMIT: u64 = 8 * 1024 * 1024;
         let Ok(meta) = path.symlink_metadata() else {
             return;
@@ -463,7 +499,6 @@ impl Reader {
             return;
         }
         let Ok(file) = File::open(path) else { return };
-        let mut rows: HashMap<_, _> = history.sessions.iter_mut().map(|s| (s.label, s)).collect();
         let mut data = Vec::new();
         if file.take(LIMIT + 1).read_to_end(&mut data).is_err() || data.len() as u64 > LIMIT {
             return;
@@ -478,13 +513,10 @@ impl Reader {
             let Some(label) = self.index.label_for(&record["id"]) else {
                 continue;
             };
-            let Some(row) = rows.get_mut(&label) else {
-                continue;
-            };
-            let Some(title) = record["thread_name"].as_str() else {
-                continue;
-            };
-            row.title = clean_title(title);
+            if let (Some(id), Some(title)) = (record["id"].as_str(), record["thread_name"].as_str())
+            {
+                visit(label, id, title);
+            }
         }
     }
 }
