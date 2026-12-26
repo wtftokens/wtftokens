@@ -20,4 +20,10 @@ Use these steps for a fresh install of **0.1.0-beta.9** (build **12**). Keep the
 
 4. Mount the verified image read-only at a new temporary mount point. Verify the app is a real directory, its bundle ID is `local.wtftokens.menu`, its version and build match above, and `codesign --verify --deep --strict` succeeds. The signature is ad hoc. Never execute a script or binary from the image.
 5. Copy only `wtftokens.app` into the user’s own `~/Applications` folder. Use a new staging directory in that folder, preserve all metadata and quarantine, then verify the staged signature and quarantine again. Move it into place only if the destination is still absent. Don’t follow destination symlinks or merge folders. If you can’t guarantee that, stop and offer the [Finder steps](README.md#install-on-your-mac). Eject only the image you mounted, even on failure.
-6. Open the verified installed copy once through macOS Launch Services. Never remove quarantine, disable Gatekeeper, approve a security prompt, or request credentials. Let the user handle any macOS decision using the [visual guide](docs/FIRST-LAUNCH.md). Distinguish “copied” from “opened.” On success, point out **Open my menu** and the **W near the clock**. Leave login, alerts, chat names and Claude Connect for the user to choose.
+6. Open the verified installed copy once through macOS Launch Services. Never remove quarantine, disable Gatekeeper, approve a security prompt, or request credentials. Let the user handle any macOS decision. Distinguish “copied” from “opened.” On success, point out **Open my menu** and the **W near the clock**. Leave login, alerts, chat names and Claude Connect for the user to choose.
+
+If Apple can’t verify the app or you can’t confirm it opened, include this exact clickable Markdown link in your reply, outside any code block. It takes the user straight to the warning they see.
+
+[See the Mac warning screenshots](https://github.com/wtftokens/wtftokens/blob/v0.1.0-beta.9/docs/FIRST-LAUNCH.md#2-read-the-warning-and-click-done)
+
+If macOS reports damage or malware, stop and tell the user to leave the app closed. Skip the guide in that case.

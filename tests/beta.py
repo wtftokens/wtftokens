@@ -34,6 +34,10 @@ guide = (root / "INSTALL.md").read_text()
 prompt, = re.findall(r"```text\n(.*?)\n```", readme.split("## See how it works")[0], re.S)
 assert f"https://github.com/wtftokens/wtftokens/blob/v{version}/INSTALL.md" in prompt
 assert link in guide and f"(build **{info['CFBundleVersion']}**)" in guide
+warning = "2-read-the-warning-and-click-done"
+visual = f"https://github.com/wtftokens/wtftokens/blob/v{version}/docs/FIRST-LAUNCH.md#{warning}"
+assert "## 2. Read the warning and click Done" in (root / "docs/FIRST-LAUNCH.md").read_text()
 for text in (prompt, guide):
+    assert re.search(r"^\[[^\]\n]+\]\(" + re.escape(visual) + r"\)$", text, re.M)
     assert re.findall(r"\b[0-9a-f]{64}\b", text) == [digest]
 print("AI prompt and installation guide pinned to this DMG")

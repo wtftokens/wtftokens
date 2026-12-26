@@ -29,6 +29,10 @@ Use only the official Mac installer. Verify its SHA-256 before opening it:
 Stop if anything is missing, fails verification, or is already installed.
 Keep Mac security and my settings intact. Let me handle any prompts.
 Explain what you did and where to click next in simple terms.
+If Apple can't verify the app or you can't confirm it opened, include
+this exact clickable Markdown link in your reply, outside any code block.
+[See the Mac warning screenshots](https://github.com/wtftokens/wtftokens/blob/v0.1.0-beta.9/docs/FIRST-LAUNCH.md#2-read-the-warning-and-click-done)
+If macOS reports damage or malware, skip the link and tell me to stop.
 ```
 
 **If your Mac blocks the app**, [see the first-launch screenshots](docs/FIRST-LAUNCH.md). Apple hasn’t notarized this beta. Never share your password in chat. [See what the assistant will do](INSTALL.md) or [install without AI](#install-on-your-mac).
