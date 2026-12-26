@@ -217,3 +217,26 @@ The release workflow retains the tested MSVC setup, SHA-256 and matching
 AI instructions for one day in private CI. Compare the binary digest
 with the build log and generated prompt before distribution. No local
 profiles, sessions or signing credentials are needed.
+
+## GitHub Pages landing page draft
+
+Open docs/index.html locally. The page uses relative assets under docs/site
+for the project subpath. The silent demo uses sample data and the provider
+preview is illustrative. Run python3 tests/landing.py when changing release
+links or prompts. Checked Chrome at six viewport widths from 320 to 1440,
+both install dialogs, clipboard fallback, provider switching, video chapter
+seeking and the FAQ. No Pages configuration or deployment changes.
+
+## Narrated demo draft
+
+Mixed Sound narration with an original instrumental bed for the 18.5-second
+tour. The silent MP4 remains byte-identical to the original. Verified matching
+video stream hashes and reviewed the final audio. Checked muted startup,
+sound toggle, chapter playback, resume, English captions and the silent link
+in Chrome at 1440, 390 and 320 pixels using a simulated project URL.
+All changes remain local.
+
+## GitHub Pages
+
+Serve the static site from main /docs with .nojekyll. The installer
+links and prompts are pinned to their respective Beta 9 releases.
