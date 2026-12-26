@@ -19,3 +19,4 @@
 - Actionable dashboard alerts
 - Historical reports
 - Fast session alerts
+- Menu accounting

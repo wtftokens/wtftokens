@@ -66,12 +66,28 @@ impl Reader {
         now: i64,
         day: Option<time::Date>,
     ) -> crate::sessions::report::History {
+        self.period(now, crate::sessions::report::Period::Day(day))
+    }
+
+    pub fn menu_history(
+        &mut self,
+        now: i64,
+        range: std::ops::Range<i64>,
+    ) -> crate::sessions::report::History {
+        self.period(now, crate::sessions::report::Period::Local(range))
+    }
+
+    fn period(
+        &mut self,
+        now: i64,
+        period: crate::sessions::report::Period,
+    ) -> crate::sessions::report::History {
         let rows = self.sessions(now);
         crate::sessions::report::build(
             rows,
             &self.index,
             self.cursors.values().map(|c| &c.trace),
-            day,
+            period,
             self.skipped,
             self.inaccessible,
             self.unidentified_files(),

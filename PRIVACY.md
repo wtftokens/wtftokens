@@ -31,3 +31,9 @@ provider response IDs appear in these diagnostics.
 Historical reports expose UTC timing and token counts by temporary thread
 number. Desktop banners distinguish quota from session volume with fixed
 text. Neither sends token counts or temporary numbers to the OS helper.
+
+The macOS panel displays the last component of a project folder from
+session metadata and local start times. The internal menu output can
+therefore reveal project names. Keep it private when screen sharing.
+The normal CLI reports and desktop notifications omit those names.
+No chat text is used to name projects.

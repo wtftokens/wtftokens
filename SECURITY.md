@@ -25,3 +25,7 @@ tool version changes separately from application changes.
 
 Opt-in desktop alerts execute a fixed absolute helper directly, with static
 arguments and no shell. Only enable them on a trusted local desktop.
+
+The macOS build uses ad hoc local signing. It is not notarized for public
+distribution. Only run trusted builds. The UI starts its bundled engine
+directly with numeric time bounds and treats project labels as plain text.

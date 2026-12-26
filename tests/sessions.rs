@@ -448,3 +448,40 @@ fn burst_counts_across_turns_excluding_cache_duplicates_and_old_work() {
     assert_eq!(tree.scan(312)[0].recent_work, Some(4000));
     assert_eq!(tree.scan(375)[0].recent_work, None);
 }
+
+#[test]
+fn menu_groups_helpers_by_project_and_respects_local_day_boundaries() {
+    let mut tree = Tree::new("menu");
+    let mut root = meta("secret-thread", None);
+    root["payload"]["cwd"] = json!("/Users/secret-owner/Documents/Garden planner");
+    tree.append("root.jsonl", &[root, usage(1, 1000), usage(3, 0)]);
+    let mut child = usage(2, 4000);
+    child["payload"]["thread_id"] = json!("secret-helper");
+    tree.append(
+        "child.jsonl",
+        &[meta("secret-helper", Some("secret-thread")), child],
+    );
+    let run = Command::new(env!("CARGO_BIN_EXE_wtftokens"))
+        .arg("--sessions")
+        .arg(&tree.0)
+        .arg("menu")
+        .arg((BASE + 12).to_string())
+        .arg((BASE + 36).to_string())
+        .output()
+        .unwrap();
+    assert!(run.status.success());
+    assert!(!String::from_utf8_lossy(&run.stdout).contains("secret"));
+    let report: Value = serde_json::from_slice(&run.stdout).unwrap();
+    let chats = report["chats"].as_array().unwrap();
+    assert_eq!(chats.len(), 1);
+    assert_eq!(chats[0]["project"], "Garden planner");
+    assert_eq!(chats[0]["work"], 16000);
+    assert_eq!(chats[0]["helpers"], 6500);
+    assert_eq!(chats[0]["reused"], 5000);
+    tree.scan(60);
+    assert!(
+        !serde_json::to_string(&tree.1.history(BASE + 60, None))
+            .unwrap()
+            .contains("Garden planner")
+    );
+}

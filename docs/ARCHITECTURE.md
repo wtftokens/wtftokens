@@ -127,3 +127,17 @@ Sum deduplicated direct uncached input and output across turns in the last
 label until it clears and a five-minute monotonic cooldown expires.
 Coalesce simultaneous crossings and serialize helpers with quota priority.
 Only Activity shows the affected thread and volume.
+
+## Native macOS menu
+
+A SwiftUI panel hosted by AppKit launches the bundled Rust executable on
+open, date selection, manual refresh and every 30 seconds while visible.
+The hidden menu command returns JSON over a local pipe. The app reads the
+pipe off the UI thread. The notification watcher runs independently.
+
+Swift supplies half-open Unix timestamp ranges using local calendar
+midnights. Rust applies the range to detailed responses before summing
+input minus cached input plus output. Each resolved descendant contributes
+once to its root chat and the helper subset. Unresolved threads stand alone.
+Account readings and alerts remain live across date selections. A fast-use
+hint follows the standard 50,000 threshold independent of watch overrides.

@@ -43,6 +43,7 @@ enum Phase {
 #[derive(Default)]
 pub(crate) struct Trace {
     identity: Option<Identity>,
+    project: Option<String>,
     last: Option<i64>,
     turns: HashMap<Key, (i64, Phase)>,
     commands: HashMap<Key, Attempt>,
@@ -69,6 +70,7 @@ struct Payload {
     timestamp: Value,
     id: Value,
     parent_thread_id: Value,
+    cwd: Value,
     source: Value,
     turn_id: Value,
     thread_id: Value,
@@ -151,6 +153,7 @@ impl Trace {
                 self.partial |= existing != identity;
             } else {
                 self.partial |= parent.is_some() && identity.parent.is_none();
+                self.project = p.cwd.as_str().and_then(project_name);
                 self.identity = Some(identity);
             }
             return Ok(());
@@ -513,3 +516,18 @@ fn lineage(
 
 #[cfg(test)]
 mod replay;
+
+// A single display component only. Never pass through paths, hidden folders,
+// control characters or bidirectional overrides from untrusted metadata.
+fn project_name(raw: &str) -> Option<String> {
+    let path = std::path::Path::new(raw);
+    let name = path.file_name()?.to_str()?;
+    (path.is_absolute()
+        && path.parent()? != std::path::Path::new("/Users")
+        && !name.starts_with('.')
+        && name.len() <= 64
+        && name
+            .chars()
+            .all(|c| c.is_alphanumeric() || " _-.".contains(c)))
+    .then(|| name.to_owned())
+}

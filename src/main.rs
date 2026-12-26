@@ -3,6 +3,7 @@
 mod alerts;
 mod dashboard;
 mod history;
+mod menu;
 use clap::{Parser, Subcommand};
 use serde::Serialize;
 use std::env;
@@ -39,6 +40,8 @@ struct Args {
 
 #[derive(Subcommand)]
 enum Command {
+    #[command(hide = true)]
+    Menu { since: i64, until: i64 },
     /// Print the latest recorded account limits.
     Status,
     /// List reconstructed threads, parent links and failure episodes.
@@ -165,7 +168,9 @@ fn main() -> io::Result<()> {
         && !args.plain
         && !matches!(
             args.command,
-            Some(Command::Status | Command::Sessions | Command::Report { .. })
+            Some(
+                Command::Status | Command::Menu { .. } | Command::Sessions | Command::Report { .. }
+            )
         )
         && io::stdout().is_terminal()
         && io::stdin().is_terminal()
@@ -181,7 +186,7 @@ fn main() -> io::Result<()> {
         || threshold.is_some()
         || matches!(
             args.command,
-            Some(Command::Sessions | Command::Report { .. })
+            Some(Command::Menu { .. } | Command::Sessions | Command::Report { .. })
         ) {
         Reader::with_sessions()
     } else {
@@ -195,6 +200,10 @@ fn main() -> io::Result<()> {
         reader
             .scan_with_clock(&root, &mut meter, &unix_time)
             .map_err(|_| io::Error::other("cannot read sessions directory; check --sessions"))?;
+        if let Some(Command::Menu { since, until }) = args.command {
+            let now = unix_time();
+            return menu::send(reader.menu_history(now, since..until), meter.status(now));
+        }
         if let Some(Command::Report { by, day }) = args.command {
             return history::display(reader.history(unix_time(), day), by, args.json);
         }

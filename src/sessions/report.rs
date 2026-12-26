@@ -27,6 +27,14 @@ impl Tokens {
 
 #[derive(Serialize)]
 pub struct Thread {
+    #[serde(skip)]
+    pub project: Option<String>,
+    #[serde(skip)]
+    pub started: i64,
+    #[serde(skip)]
+    pub active: bool,
+    #[serde(skip)]
+    pub issue: Option<&'static str>,
     pub label: usize,
     pub parent: Option<usize>,
     pub lineage: &'static str,
@@ -54,15 +62,24 @@ fn timestamp(ms: i64) -> Option<OffsetDateTime> {
     OffsetDateTime::from_unix_timestamp(ms.div_euclid(1000)).ok()
 }
 
+pub(crate) enum Period {
+    Day(Option<Date>),
+    Local(std::ops::Range<i64>),
+}
+
 pub(crate) fn build<'a>(
     rows: Vec<super::Session>,
     index: &Index,
     traces: impl Iterator<Item = &'a Trace>,
-    day: Option<Date>,
+    period: Period,
     skipped_records: usize,
     read_errors: usize,
     unidentified_files: usize,
 ) -> History {
+    let day = match period {
+        Period::Day(d) => d,
+        Period::Local(_) => None,
+    };
     let mut history = History {
         day_utc: day.map(|d| d.to_string()),
         days: BTreeMap::new(),
@@ -80,6 +97,16 @@ pub(crate) fn build<'a>(
             (
                 s.label,
                 Thread {
+                    project: None,
+                    started: 0,
+                    active: s.state == "active",
+                    issue: match s.warning() {
+                        Some(super::Warning::RepeatedFailures) => Some("retry"),
+                        Some(super::Warning::Runaway) => Some("runaway"),
+                        Some(super::Warning::CacheDrop) => Some("cache"),
+                        None if s.recent_work.is_some_and(|n| n >= 50000) => Some("fast"),
+                        None => None,
+                    },
                     label: s.label,
                     parent: s.parent,
                     lineage: s.lineage,
@@ -101,6 +128,10 @@ pub(crate) fn build<'a>(
         let Some(row) = by_label.get_mut(&label) else {
             continue;
         };
+        if matches!(period, Period::Local(_)) {
+            row.project.clone_from(&trace.project);
+            row.started = meta.created.div_euclid(1000);
+        }
         row.started_utc = timestamp(meta.created).and_then(|t| {
             t.format(time::macros::format_description!(
                 "[year]-[month]-[day] [hour]:[minute]"
@@ -133,6 +164,11 @@ pub(crate) fn build<'a>(
         let Some(date) = timestamp(s.at).map(|t| t.date()) else {
             continue;
         };
+        if let Period::Local(range) = &period
+            && !range.contains(&s.at.div_euclid(1000))
+        {
+            continue;
+        }
         if day.is_some_and(|wanted| wanted != date) {
             continue;
         }
