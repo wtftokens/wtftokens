@@ -24,12 +24,7 @@ enum FirstRun {
     }
 
     static func hasSessionsFolder() -> Bool {
-        let fm = FileManager.default
-        let home = ProcessInfo.processInfo.environment["CODEX_HOME"].map { URL(fileURLWithPath: $0) }
-            ?? fm.homeDirectoryForCurrentUser.appendingPathComponent(".codex")
-        let folder = home.appendingPathComponent("sessions")
-        return (try? folder.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
-            && fm.isReadableFile(atPath: folder.path)
+        !Provider.detected.isEmpty
     }
 }
 
@@ -66,7 +61,12 @@ struct Welcome: View {
             }
             if alerts && found {
                 do {
-                    try await Task.detached { try Monitor.apply(AlertOptions(arguments: ["--notify"])) }.value
+                    try await Task.detached {
+                        var options = AlertOptions(arguments: ["--notify"])
+                        options.claude = Provider.claude.available
+                        options.allowance = Provider.codex.available
+                        try Monitor.apply(options)
+                    }.value
                 } catch { messages.append("Alerts couldn’t start. Retry in Settings.") }
             }
             FirstRun.finish(defaults: .standard, titles: names)
@@ -84,7 +84,7 @@ struct Welcome: View {
                     Text("wtftokens").font(.system(size: 16, weight: .bold, design: .rounded))
                 }
                 Text("Where did my tokens go?").font(.system(size: 28, weight: .bold, design: .rounded))
-                Text("See which Codex chats use the most and get a heads-up before your allowance runs low.")
+                Text("See which Codex and Claude Code chats use the most. Get a heads-up when a chat gets busy.")
                     .font(.body).foregroundStyle(.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
             }.padding(22).frame(maxWidth: .infinity, alignment: .leading)
                 .foregroundStyle(.white).background(AllowanceSurface())
@@ -92,8 +92,8 @@ struct Welcome: View {
             HStack(spacing: 12) {
                 Image(systemName: found ? "checkmark.circle.fill" : "clock").font(.title2)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(found ? "Codex folder found" : "Waiting for Codex").fontWeight(.semibold)
-                    Text(found ? "Usage stays on this Mac. No account needed." : "Start a chat in Codex, then check again. You can also finish setup now.")
+                    Text(found ? Provider.detected.map(\.rawValue).joined(separator: " + ") + " found" : "Waiting for a local chat").fontWeight(.semibold)
+                    Text(found ? "Usage stays on this Mac. No account needed." : "Start a chat in Codex or Claude Code on this Mac. Web chats aren’t supported.")
                         .font(.callout).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
                 }
                 if !found {
@@ -104,11 +104,11 @@ struct Welcome: View {
             VStack(spacing: 13) {
                 choice("Open at login", "Keep the W in your menu bar.", $login)
                 Divider()
-                choice("Show chat names", "Use saved Codex titles instead of project names.", $names)
+                choice("Show chat names", "Use saved titles instead of project names.", $names)
                 Divider()
                 choice("Send background alerts", found
-                       ? "Warn me at 10% left or during heavy use, even after I quit. Alerts start at login."
-                       : "Available in Settings after your first Codex chat.", $alerts).disabled(!found)
+                       ? "Warn me about heavy use and low Codex allowance. Alerts start at login and stay on after I quit."
+                       : "Available in Settings after your first local chat.", $alerts).disabled(!found)
             }.insetSurface().disabled(saving || note != nil)
             if let note { Text(note).font(.callout).fixedSize(horizontal: false, vertical: true) }
             else {

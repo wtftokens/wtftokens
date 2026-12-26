@@ -1,6 +1,6 @@
 # Privacy
 
-wtftokens reads local Codex session JSONL files. They can contain private
+wtftokens reads local Codex and Claude Code session JSONL files. They can contain private
 prompts, code and tool output. The reader examines bytes in memory to find
 quota, thread and command-completion events. No session content is written to disk by the application.
 Its account history and file positions disappear when the process exits.
@@ -44,3 +44,16 @@ your screen to skip the local title index and show project labels instead.
 This switch stores a boolean in app preferences. Titles pass through the
 private menu pipe only and are never saved by wtftokens or sent in alerts.
 No prompts are read to invent missing titles.
+
+## Private beta
+
+Selecting Claude Code reads local project transcripts under the Claude
+configuration folder. The app checks for both providers' directories at
+startup. With alerts enabled, the background monitor can read recently
+modified Claude Code transcripts even when the menu is closed. Use the
+Include Claude Code switch under Settings to manage this option.
+
+Beta feedback uses the system clipboard only when you click Copy feedback.
+It includes the selected provider, beta version, rating and your own words.
+Clipboard managers and Universal Clipboard may have access. Avoid sensitive
+information. The app does not transmit feedback or keep a feedback archive.

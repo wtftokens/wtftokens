@@ -237,3 +237,10 @@ work counts normal input, cache writes and output. Cache reads appear
 separately. This is an activity measure, not a bill or plan percentage.
 Records over one MiB, unfinished lines, conflicting messages, per-thread
 limits and missing transcripts can all reduce coverage.
+
+The menu resolves providers independently and never infers Claude plan
+limits. The selected provider is stored locally. Feedback uses an in-memory
+draft and a user-initiated clipboard write. There is no submission endpoint.
+For a trusted tree run
+`python3 -B tests/claude_replay.py target/release/wtftokens ~/.claude/projects`
+to compare independent daily, cache and helper accounting.

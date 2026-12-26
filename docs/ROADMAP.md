@@ -30,3 +30,8 @@ under Focus and VoiceOver navigation.
 Local Apple silicon DMG and first-run setup are available. Before any
 external release, test on a clean Mac at the minimum OS version, complete
 Developer ID signing and notarization, verify Gatekeeper and obtain approval.
+
+Beta 1 supports local Claude Code history and peak usage alongside Codex.
+Collect private feedback about installation, provider selection and clarity.
+Measure large-history performance and validate changes against new Claude
+Code versions. Broader distribution remains subject to release approval.

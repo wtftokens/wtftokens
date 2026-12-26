@@ -6,7 +6,7 @@ from mac_alias import Alias
 
 volume = Path(sys.argv[1])
 assert volume.is_mount() and (volume / 'Applications').readlink() == Path('/Applications')
-positions = {'wtftokens.app': (166, 219), 'Applications': (494, 219)}
+positions = {'wtftokens.app': (166, 219), 'Applications': (494, 219), 'Beta Guide.rtf': (108, 401)}
 store = volume / '.DS_Store'
 if '--verify' in sys.argv:
     with DSStore.open(str(store), 'r') as db:
@@ -20,7 +20,7 @@ else:
     bg = Alias.for_file(str(volume / '.background/install.tiff'))
     bg.volume.posix_path = b'/Volumes/wtftokens'
     with DSStore.open(str(store), 'w+') as db:
-        db['.']['bwsp'] = dict(WindowBounds='{{180, 160}, {660, 408}}', ShowToolbar=False,
+        db['.']['bwsp'] = dict(WindowBounds='{{180, 160}, {660, 496}}', ShowToolbar=False,
                                ShowStatusBar=False, ShowPathbar=False, ShowSidebar=False,
                                ContainerShowSidebar=False, ShowTabView=False)
         db['.']['vSrn'] = ('long', 1)

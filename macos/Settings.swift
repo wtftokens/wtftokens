@@ -4,12 +4,14 @@ import ServiceManagement
 struct AlertOptions: Equatable {
     var allowance = false
     var bursts = false
+    var claude = false
     var remaining = 10
     var tokens = 50000
     var enabled: Bool { allowance || bursts }
 
     init(arguments: [String] = []) {
         guard arguments.contains("--notify") else { return }
+        claude = arguments.contains("--with-claude")
         allowance = !arguments.contains("--sessions-only")
         bursts = !arguments.contains("--quota-only")
         func value(_ flag: String) -> Int? {
@@ -23,6 +25,7 @@ struct AlertOptions: Equatable {
     func arguments(engine: String) -> [String] {
         guard enabled else { return [] }
         var args = [engine, "watch", "--plain", "--notify"]
+        if bursts && claude { args.append("--with-claude") }
         if !allowance { args.append("--sessions-only") }
         if !bursts { args.append("--quota-only") }
         if allowance { args += ["--warn-at", String(100 - remaining)] }
@@ -84,11 +87,14 @@ enum Monitor {
         #if PREVIEW
         args += ["--sessions", folder.path]
         #endif
-        let plist: [String: Any] = [
+        var plist: [String: Any] = [
             "Label": label, "ProgramArguments": args,
             "RunAtLoad": true, "KeepAlive": true, "ThrottleInterval": 30,
             "StandardOutPath": "/dev/null", "StandardErrorPath": "/dev/null"
         ]
+        #if PREVIEW
+        plist["EnvironmentVariables"] = ["CLAUDE_CONFIG_DIR": folder.path]
+        #endif
         let data = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
         try fm.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         if wasLoaded && !launch("bootout", domain + "/" + label) { throw CocoaError(.fileWriteUnknown) }
@@ -180,7 +186,7 @@ struct SettingsPanel: View {
                     if login == .requiresApproval || loginError {
                         Button("Review Login Items in System Settings") { SMAppService.openSystemSettingsLoginItems() }
                     }
-                    setting("Show Codex chat names", isOn: Binding(get: { !hideTitles }, set: { show in
+                    setting("Show chat names", isOn: Binding(get: { !hideTitles }, set: { show in
                         hideTitles = !show
                         model.snapshot = nil
                         model.refresh()
@@ -194,7 +200,7 @@ struct SettingsPanel: View {
                 }
                 Text("When enabled, alerts start at login and keep working after you quit the menu.").font(.callout).foregroundStyle(Ink.muted)
                 VStack(alignment: .leading, spacing: 10) {
-                    setting("Low allowance or rapid use", isOn: $options.allowance)
+                    setting("Codex allowance warnings", isOn: $options.allowance)
                     if options.allowance {
                         Picker("Warn me at", selection: $options.remaining) {
                             ForEach([10, 20, 30], id: \.self) { Text("\($0)% left").tag($0) }
@@ -202,6 +208,7 @@ struct SettingsPanel: View {
                     }
                     setting("One chat or helper gets busy", isOn: $options.bursts)
                     if options.bursts {
+                        setting("Include Claude Code", isOn: $options.claude)
                         Picker("In five minutes", selection: $options.tokens) {
                             ForEach([25000, 50000, 100000], id: \.self) { Text("\($0 / 1000)K fresh tokens").tag($0) }
                         }

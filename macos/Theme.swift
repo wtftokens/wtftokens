@@ -55,14 +55,16 @@ extension View {
     }
 }
 
-struct PeriodControl: View {
-    @Binding var period: Period
+struct ChoiceBar<Option: Hashable>: View {
+    let options: [Option]
+    @Binding var selection: Option
+    let label: (Option) -> String
     var body: some View {
         HStack(spacing: 2) {
-            ForEach(Period.allCases, id: \.self) { option in
-                let selected = period == option
-                Button { period = option } label: {
-                    Text(option.rawValue).font(.callout.weight(.semibold))
+            ForEach(options, id: \.self) { option in
+                let selected = selection == option
+                Button { selection = option } label: {
+                    Text(label(option)).font(.callout.weight(.semibold))
                         .frame(maxWidth: .infinity).padding(.vertical, 6)
                         .foregroundStyle(selected ? Ink.inverse : Ink.muted)
                         .background {

@@ -1,0 +1,7 @@
+Would you try a little Mac app I built? It’s called wtftokens. It shows which Codex and Claude Code chats use the most tokens and flags unusual bursts. Your chats stay on your Mac.
+
+You’ll need a Mac with an Apple M-series chip, macOS 14 or newer, and local Codex or Claude Code history. Browser chats don’t count.
+
+Open the attached disk image and read the Beta Guide. This is a private test build that Apple hasn’t notarized. If you’re uncomfortable with a warning, stop there and tell me what you saw.
+
+If you get in, click the W near the clock. Can you find your busiest chat without my help? Try “Beta feedback” and paste your answer back here. I’d especially like to know where you got stuck. Please leave out private chat names, screenshots and logs.

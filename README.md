@@ -1,24 +1,45 @@
 # wtftokens
 
-See how much of your Codex allowance is left and how fast it changed.
+Find the busiest Codex and Claude Code chats on your Mac. See which helpers contributed and get optional alerts when usage rises.
 
 Early development. No published packages. The CLI has been built and tested on Apple Silicon.
 
 ## Install on Mac
 
-This local preview targets Apple silicon Macs running macOS 14 or later.
+Private Beta 1 targets Apple silicon Macs running macOS 14 or later.
 It is ad hoc signed. macOS may block downloaded copies until Developer ID
 signing and notarization are complete.
 
-1. Open the wtftokens DMG. If a Finder window doesn't appear, select
+1. Open the wtftokens DMG and read **Beta Guide**. If a Finder window doesn't appear, select
    **wtftokens** under Locations in Finder.
 2. Drag **wtftokens** onto **Applications**. Eject the disk image.
 3. Open **wtftokens** from Applications. Choose any options you want and
    click **Open my menu**. The W with a dot is your menu bar shortcut.
 
 No Terminal or separate runtime is needed. You can finish before starting
-your first Codex chat. Once Codex has saved activity, refresh the menu and
+your first local chat. Once either app has saved activity, refresh the menu and
 enable any alerts you want in Settings. Existing users keep their settings.
+
+If the developer cannot be verified, read [Apple’s guide](https://support.apple.com/en-us/102445)
+before proceeding. Never disable system protections. Stop if the file may
+be unsafe. Share the DMG directly with trusted testers who have local
+history. A sample invitation is in [BETA-INVITE.txt](docs/BETA-INVITE.txt).
+
+Click **Beta feedback** to rate clarity and write a note. Copy it and
+paste it into a reply to the person who invited you. No logs are attached.
+The draft disappears when you close the menu.
+
+## Claude Code
+
+Select **Claude Code** at the top of the menu, then **All time** to try
+an existing history. Reports cover assistant replies in local project
+transcripts, helper usage, cache reads and five-minute spikes. Browser
+chats, plan balance, reset forecasts and command retry detection are
+outside the Claude Code adapter. The weekly allowance card is Codex only.
+
+For an existing installation, turn on **Settings → One chat or helper gets
+busy → Include Claude Code**, then **Save alerts**. New users who enable
+background alerts during setup include detected providers.
 
 ## Local development
 
@@ -33,7 +54,9 @@ cargo run -- status --json
 cargo run --release -- sessions --json
 ```
 
-By default the CLI reads the sessions folder under CODEX_HOME or ~/.codex.
+Use `wtftokens report --claude` for Claude Code daily, thread and helper reports. Use `watch --plain --notify --with-claude` to include Claude Code bursts. The Claude Code root defaults to ~/.claude/projects, or projects under CLAUDE_CONFIG_DIR.
+
+By default the Codex CLI reader uses the sessions folder under CODEX_HOME or ~/.codex.
 Pass --sessions to select a trusted local directory. Use one account per directory.
 In an interactive terminal, wtftokens and wtftokens watch open the dashboard.
 Bars show the share remaining. Change shows the observed percentage point
@@ -200,8 +223,8 @@ Warnings above the date selector refer to current activity. They suggest
 things to check before continuing. The app never interrupts Codex.
 Quit menu leaves any separately installed notification watcher running.
 Click the gear to open Settings. **Open the menu at login** controls the
-menu icon independently of background alerts. **Show Codex chat names**
-uses names already saved by Codex. Turn it off to use project names and
+menu icon independently of background alerts. **Show chat names**
+uses names already saved by either provider. Turn it off to use project names and
 start times. Both switches take effect immediately.
 
 Choose which alerts you want, then click **Save alerts**. The allowance
@@ -215,7 +238,7 @@ doesn't appear, check Script Editor permissions and Focus in macOS.
 
 Keep the app in Applications so login and alert paths stay valid.
 
-To build locally on a Mac with Rust and Xcode command line tools, run
+To build locally on a Mac with Rust, Python 3 and Xcode command line tools, run
 
 ```sh
 bash macos/build.sh
@@ -223,7 +246,7 @@ target/macos/wtftokens.app/Contents/MacOS/wtftokens --check
 open target/macos/wtftokens.app
 ```
 
-The check reads the local Codex sessions and prints only aggregate counts.
+The check reads detected local histories and prints only aggregate counts.
 For a synthetic layout preview, run
 
 ```sh

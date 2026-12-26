@@ -4,12 +4,13 @@ import SwiftUI
 @main @MainActor struct Preview {
     static func main() throws {
         if CommandLine.arguments.contains("--verify-monitor") {
+            setenv("CLAUDE_CONFIG_DIR", Monitor.folder.path, 1)
             defer {
                 if Monitor.loaded() { _ = Monitor.launch("bootout", Monitor.domain + "/" + Monitor.label) }
                 try? FileManager.default.removeItem(at: Monitor.folder)
             }
             for args in [["--notify", "--quota-only", "--warn-at", "80"],
-                         ["--notify", "--sessions-only", "--session-tokens", "25000"],
+                         ["--notify", "--sessions-only", "--session-tokens", "25000", "--with-claude"],
                          ["--notify"], []] {
                 let options = AlertOptions(arguments: args)
                 try Monitor.apply(options)
@@ -51,6 +52,8 @@ import SwiftUI
         let dark = CommandLine.arguments.contains("--dark")
         NSApp.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         let model = Model()
+        model.provider = CommandLine.arguments.contains("--claude") ? .claude : .codex
+        model.feedback = CommandLine.arguments.contains("--feedback")
         let t = Date().timeIntervalSince1970
         model.settings = CommandLine.arguments.contains("--settings")
         model.reviewing = CommandLine.arguments.contains("--review")
@@ -67,7 +70,7 @@ import SwiftUI
         view.layoutSubtreeIfNeeded()
         let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
         view.cacheDisplay(in: view.bounds, to: bitmap)
-        let name = welcome ? (missing ? "waiting" : "welcome") : model.settings ? "settings" : model.reviewing ? "review" : "menu-preview"
+        let name = model.feedback ? "feedback" : model.provider == .claude ? "claude" : welcome ? (missing ? "waiting" : "welcome") : model.settings ? "settings" : model.reviewing ? "review" : "menu-preview"
         let suffix = dark ? "-dark" : ""
         let path = "target/\(name)\(suffix).png"
         try bitmap.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: path))

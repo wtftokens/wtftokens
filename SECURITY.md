@@ -35,3 +35,9 @@ LaunchAgent for the separate notification watcher. Saving alerts uses
 fixed launchctl commands and a property list with the bundled engine
 path, switches and numeric settings. It checks the existing label and
 executable before replacing the job. No elevated helper is installed.
+
+Beta 1 remains ad hoc signed and unnotarized. Verify the checksum over
+a trusted channel and share only the installer, never the build folder.
+See [Apple’s app security guidance](https://support.apple.com/en-us/102445).
+The build remaps local Rust source paths, rejects embedded home paths and
+packages license notices from the locked dependency graph.
