@@ -101,7 +101,7 @@ struct Welcome: View {
             VStack(spacing: 13) {
                 choice("Open at login", "Keep the W in your menu bar.", $login)
                 Divider()
-                choice("Show chat names", "Use saved titles instead of project names.", $names)
+                choice("Show chat names", "Show saved titles in the menu and W alerts.", $names)
                 Divider()
                 choice("Show alerts under the W", found
                        ? "Flag heavy chats and low Codex limits while the W is running. Customize both apps in Settings."

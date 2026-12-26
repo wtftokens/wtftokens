@@ -155,10 +155,12 @@ struct SettingsPanel: View {
                     }
                     setting("Show chat names", isOn: Binding(get: { !hideTitles }, set: { show in
                         hideTitles = !show
+                        model.focusedAlert = nil
+                        monitor.namesChanged()
                         model.snapshot = nil
                         model.refresh()
                     })).disabled(model.busy)
-                    Text("Names stay on this Mac and never appear in alerts.").font(.caption).foregroundStyle(Ink.muted)
+                    Text("Shows saved names in the menu and W alerts. Turn off for screen sharing.").font(.caption).foregroundStyle(Ink.muted)
                 }.insetSurface()
                 HStack {
                     Text("Alerts under the W").font(.headline)

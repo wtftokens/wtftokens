@@ -3,6 +3,18 @@ import SwiftUI
 
 @main @MainActor struct Preview {
     static func main() throws {
+        if CommandLine.arguments.contains("--verify-links") {
+            let data = Data(#"{"windows":[],"codex":[{"id":"12345678-1234-4321-8123-000000000001","tokens":71000,"title":"Trip planner","helper":true}],"claude":null}"#.utf8)
+            let frame = try JSONDecoder().decode(BarFrame.self, from: data)
+            let bar = BarNotice.chat(.codex, burst: frame.codex![0], sustained: true)
+            precondition(bar.title == "Trip planner" && bar.detail.contains("Helper"))
+            precondition(ChatLink.codex(bar.destination!)?.absoluteString == "codex://threads/12345678-1234-4321-8123-000000000001")
+            precondition(ChatLink.codex("new?prompt=x") == nil)
+            let hidden = ChatBurst(tokens: 72000, id: "not-a-session", title: nil, helper: false)
+            precondition(hidden.destination == nil && BarNotice.chat(.claude, burst: hidden, sustained: false).detail.contains("Review usage"))
+            print("Chat links passed. Local Claude launcher detected:", ChatLink.claudeBinary() != nil)
+            return
+        }
         if CommandLine.arguments.contains("--verify-quota") {
             let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
             let q = ClaudeQuota(settings: root.appendingPathComponent("settings.json"), folder: root.appendingPathComponent("cache"), executable: "/tmp/it's a test")

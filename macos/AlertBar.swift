@@ -6,10 +6,16 @@ struct BarNotice {
     var review = false
     var preview = false
 
-    static func chat(_ provider: Provider, tokens: UInt64, sustained: Bool) -> Self {
-        let count = tokens.formatted(.number.notation(.compactName).precision(.significantDigits(1...3)))
-        return Self(provider: provider, title: sustained ? "Sustained chat activity" : "Heavy chat activity",
-                    detail: "\(count) fresh tokens in 5 min · Review usage", review: true)
+    var destination: String?
+    var summary: String?
+
+    static func chat(_ provider: Provider, burst: ChatBurst, sustained: Bool) -> Self {
+        let count = burst.tokens.formatted(.number.notation(.compactName).precision(.significantDigits(1...3)))
+        let fallback = sustained ? "Sustained chat activity" : "Heavy chat activity"
+        let summary = (burst.helper ? "Helper · " : "") + "\(count) fresh tokens in 5 min"
+        let action = burst.destination == nil ? "Review usage" : "Open chat ↗"
+        return Self(provider: provider, title: burst.title ?? fallback,
+                    detail: summary + " · " + action, review: true, destination: burst.destination, summary: summary)
     }
 }
 
@@ -30,7 +36,7 @@ struct AlertBar: View {
                     }.lineLimit(1).minimumScaleFactor(0.8)
                     Spacer(minLength: 0)
                 }.contentShape(Rectangle())
-            }.accessibilityHint("Open usage in wtftokens")
+            }.accessibilityHint(notice.destination == nil ? "Open usage in wtftokens" : "Open this chat in " + notice.provider.rawValue)
             Button(action: dismiss) {
                 Image(systemName: "xmark").font(.system(size: 10, weight: .bold))
                     .frame(width: 24, height: 24).background(.white.opacity(0.14), in: Circle())
@@ -42,7 +48,7 @@ struct AlertBar: View {
 
 struct BarFrame: Decodable {
     let windows: [Snapshot.Window]
-    let codex, claude: UInt64?
+    let codex, claude: [ChatBurst]?
 }
 
 struct LimitGate {
@@ -98,9 +104,15 @@ struct LimitGate {
         dismiss()
     }
 
-    private func run(_ choice: AlertOptions) throws {
+    func namesChanged() {
+        guard options.bursts else { dismiss(); return }
+        do { try run(options, restart: true) }
+        catch { failure = "Alerts paused. Retry in Settings." }
+    }
+
+    private func run(_ choice: AlertOptions, restart: Bool = false) throws {
         failure = nil
-        if let process, process.isRunning, choice.enabled && options.arguments == choice.arguments {
+        if !restart, let process, process.isRunning, choice.enabled && options.arguments == choice.arguments {
             options = choice
             return
         }
@@ -110,6 +122,10 @@ struct LimitGate {
         let pipe = Pipe()
         child.executableURL = URL(fileURLWithPath: Monitor.engine)
         child.arguments = choice.arguments
+        if choice.bursts {
+            child.arguments?.append("--chat-links")
+            if !UserDefaults.standard.bool(forKey: "hideTitles") { child.arguments?.append("--titles") }
+        }
         child.standardOutput = pipe
         child.standardError = FileHandle.nullDevice
         child.standardInput = FileHandle.nullDevice
@@ -144,15 +160,17 @@ struct LimitGate {
                     queue.append(notice)
                 }
             }
-            if let count = provider == .claude ? frame.claude : frame.codex {
-                queue.append(.chat(provider, tokens: count, sustained: options.sustained))
+            for burst in (provider == .claude ? frame.claude : frame.codex) ?? [] {
+                queue.append(.chat(provider, burst: burst, sustained: options.sustained))
             }
         }
         if current == nil { advance() }
     }
 
     func preview(_ provider: Provider) {
-        var example = BarNotice.chat(provider, tokens: 72000, sustained: true)
+        let title = UserDefaults.standard.bool(forKey: "hideTitles") ? nil : "Plan a weekend in Kyoto"
+        let sample = ChatBurst(tokens: 72000, id: "00000000-0000-4000-8000-000000000001", title: title, helper: false)
+        var example = BarNotice.chat(provider, burst: sample, sustained: true)
         example.preview = true
         queue.insert(example, at: 0)
         dismiss()

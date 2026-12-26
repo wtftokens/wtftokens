@@ -91,7 +91,10 @@ func readSnapshot(_ period: Period, provider: Provider) throws -> Snapshot {
     @Published var provider = Provider.initial
     @Published var feedback = false
     @Published var settings = false
-    @Published var reviewing = false
+    @Published var focusedAlert: BarNotice?
+    @Published var reviewing = false {
+        didSet { if !reviewing { focusedAlert = nil } }
+    }
     @Published var period = Period.today
     @Published var snapshot: Snapshot?
     @Published var busy = false
@@ -361,6 +364,16 @@ struct Breakdown: View {
                     Button { model.reviewing = false } label: {
                         Label("Overview", systemImage: "chevron.left")
                     }.buttonStyle(.plain).foregroundStyle(Ink.muted)
+                    if let alert = model.focusedAlert {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(alert.title).font(.headline)
+                            Text(alert.summary ?? "").font(.callout)
+                            Text(alert.provider == .claude
+                                 ? "Couldn’t open this chat in Claude Desktop. If it’s running, check its original terminal."
+                                 : "Couldn’t open this chat in Codex. Check the desktop app.")
+                                .font(.caption).foregroundStyle(Ink.muted)
+                        }.frame(maxWidth: .infinity, alignment: .leading).insetSurface()
+                    }
                     Text("What’s wasting my tokens?").font(.title3.bold())
                     ForEach(Array(data.alerts.enumerated()), id: \.offset) { _, alert in
                         Advice(alert: alert)
@@ -572,13 +585,21 @@ struct Panel: View {
                 if !self.popover.isShown { self.toggle() }
                 return
             }
-            self.model.settings = false
-            self.model.feedback = false
-            self.model.provider = notice.provider
-            if notice.review { self.model.period = .today }
-            if !self.popover.isShown { self.toggle() }
-            else { self.model.refresh() }
-            self.model.reviewing = notice.review
+            Task { @MainActor in
+                if let id = notice.destination {
+                    if self.popover.isShown { self.popover.performClose(nil) }
+                    if await ChatLink.open(notice.provider, id: id) { return }
+                    if self.popover.isShown { return }
+                }
+                self.model.settings = false
+                self.model.feedback = false
+                self.model.provider = notice.provider
+                if notice.review { self.model.period = .today }
+                if !self.popover.isShown { self.toggle() }
+                else { self.model.refresh() }
+                self.model.reviewing = notice.review
+                self.model.focusedAlert = notice.review ? notice : nil
+            }
         }
         let setup = FirstRun.needsSetup(defaults: .standard, existingMonitor: FileManager.default.fileExists(atPath: Monitor.file.path),
                                loginEnabled: SMAppService.mainApp.status == .enabled)
