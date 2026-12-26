@@ -95,10 +95,11 @@ func readSnapshot(_ period: Period, provider: Provider) throws -> Snapshot {
 @MainActor final class Model: ObservableObject {
     @Published var provider = Provider.initial
     @Published var inbox = false
+    @Published var drop: BarNotice?
     @Published var explaining = false {
         didSet {
             guard explaining != oldValue else { return }
-            if explaining { reviewing = false }
+            if explaining { reviewing = false } else { drop = nil }
             period = explaining ? .recent : .today
         }
     }
@@ -613,7 +614,12 @@ struct Panel: View {
                     if self.popover.isShown { return }
                 }
                 self.model.settings = false
-                self.model.explaining = false
+                self.model.inbox = false
+                self.model.explaining = notice.dropTime != nil
+                if notice.dropTime != nil {
+                    self.model.drop = notice
+                    self.model.period = .recent
+                }
                 self.model.feedback = false
                 self.model.provider = notice.provider
                 if notice.review { self.model.period = .today }

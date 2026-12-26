@@ -9,11 +9,14 @@ struct BarNotice {
 
     var destination: String?
     var summary: String?
+    var dropTime: String?
 
     static func chat(_ provider: Provider, burst: ChatBurst, sustained: Bool) -> Self {
         let count = burst.tokens.formatted(.number.notation(.compactName).precision(.significantDigits(1...3)))
         let fallback = sustained ? "Sustained chat activity" : "Heavy chat activity"
-        let summary = (burst.helper ? "Helper · " : "") + "\(count) fresh tokens in 5 min"
+        let reason = ["unusual": "Above usual", "runaway": "Still busy", "retry": "Repeated failures", "sustained": "Sustained use"][burst.reason ?? ""]
+        let usage = reason.map { "\($0) · \(count) in 5 min" } ?? "\(count) fresh tokens in 5 min"
+        let summary = (burst.helper ? "Helper · " : "") + usage
         let action = burst.destination == nil ? "Review usage" : "Open chat ↗"
         return Self(provider: provider, title: burst.title ?? fallback,
                     detail: summary + " · " + action, review: true, destination: burst.destination, summary: summary)
@@ -48,6 +51,7 @@ struct AlertBar: View {
 }
 
 struct BarFrame: Decodable {
+    let activity: ActivityFrame?
     let windows: [Snapshot.Window]
     let codex, claude: [ChatBurst]?
 }
@@ -88,6 +92,9 @@ struct LimitGate {
     private var process: Process?
     private var queue = [BarNotice]()
     private var timeout: Task<Void, Never>?
+    @Published private(set) var activity: ActivityFrame?
+    private var detector = DropDetector()
+    private var lastBar = [Provider: Double]()
     private let gate = LimitGate(defaults: .standard)
 
     func start() {
@@ -107,6 +114,8 @@ struct LimitGate {
     }
 
     func stop() {
+        activity = nil
+        detector = DropDetector()
         let old = process
         process = nil
         if old?.isRunning == true { old?.terminate() }
@@ -164,15 +173,34 @@ struct LimitGate {
     private func receive(_ frame: BarFrame, _ limits: [Snapshot.Window.Reading], _ child: Process) {
         guard process === child else { return }
         let now = Date().timeIntervalSince1970
+        if activity != frame.activity { activity = frame.activity }
         for provider in Provider.allCases {
+            var limitAlert = false
             let rows = provider == .claude ? limits : frame.windows.map(\.reading)
             for row in rows {
                 if let notice = gate.notice(row, provider: provider, options: options, now: now) {
+                    limitAlert = true
                     enqueue(notice)
                 }
             }
-            for burst in (provider == .claude ? frame.claude : frame.codex) ?? [] {
-                enqueue(.chat(provider, burst: burst, sustained: options.sustained))
+            let idle = provider == .claude ? activity?.claudeIdle : activity?.codexIdle
+            if let drop = detector.check(provider, rows: rows, idle: idle == true, now: now,
+                                         options: options, limitAlert: limitAlert) {
+                enqueue(drop)
+            }
+            let bursts = (provider == .claude ? frame.claude : frame.codex) ?? []
+            var leading: BarNotice?
+            for burst in bursts {
+                let notice = BarNotice.chat(provider, burst: burst, sustained: options.sustained && !options.smartEnabled)
+                guard options.smartEnabled else { enqueue(notice); continue }
+                guard !history.isMuted(notice, at: Date()) else { continue }
+                if leading == nil { leading = notice }
+                else { _ = history.record(notice, at: Date(), seen: viewingHistory) }
+            }
+            if let leading, history.record(leading, at: Date(), seen: viewingHistory),
+               !limitAlert, now - (lastBar[provider] ?? 0) >= 900 {
+                lastBar[provider] = now
+                queue.append(leading)
             }
         }
         if current == nil { advance() }

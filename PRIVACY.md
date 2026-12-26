@@ -91,3 +91,10 @@ Temporary chat mutes remain active for 30 minutes or until quit. Nothing
 from the alert list is persisted. The usage view receives matched UUIDs
 in its private menu pipe to reopen a chat. Percentages per chat describe
 only observed work on this Mac.
+
+Smart alerts use existing local response times and token counts from up to
+30 days of history for each monitored provider. The menu receives summary
+statistics, activity flags and alert reasons. Baselines and pending drop
+checks live in memory and clear on quit. No new files, cloud training,
+account connections or permissions are needed. Disable Smart alerts to
+return to fixed chat thresholds.

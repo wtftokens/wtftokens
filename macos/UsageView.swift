@@ -16,6 +16,13 @@ struct UsageView: View {
             if let data = model.snapshot {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 14) {
+                        if let alert = model.drop, alert.provider == model.provider, let time = alert.dropTime, model.period == .recent {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(alert.title).font(.headline)
+                                Text("At \(time), we saw no matching work here. Check other devices or apps using this account. Records can also arrive late.")
+                                    .font(.callout).foregroundStyle(Ink.muted)
+                            }.insetSurface()
+                        }
                         UsageSummary(data: data, period: model.period, provider: model.provider)
                         if data.work > 0 {
                             HStack {

@@ -6,6 +6,9 @@ struct AlertOptions: Equatable, Codable {
     var bursts = false
     var claude = false
     var sustained = false
+    var smart, drops: Bool?
+    var smartEnabled: Bool { smart ?? true }
+    var dropsEnabled: Bool { drops ?? true }
     var tokens = 50000
     var codexLimits: Bool { codexShort > 0 || codexWeek > 0 }
     var claudeLimits: Bool { claudeShort > 0 || claudeWeek > 0 }
@@ -33,7 +36,8 @@ struct AlertOptions: Equatable, Codable {
         if bursts {
             args += ["--tokens", String(tokens)]
             if claude { args.append("--claude-chats") }
-            if sustained { args.append("--sustained") }
+            if smartEnabled { args.append("--smart") }
+            else if sustained { args.append("--sustained") }
         }
         return args
     }
@@ -185,11 +189,30 @@ struct SettingsPanel: View {
                     setting("Heavy chat or helper use", isOn: $options.bursts)
                     if options.bursts {
                         setting("Include Claude Code", isOn: $options.claude)
-                        Picker("In five minutes", selection: $options.tokens) {
+                        setting("Smart alerts", isOn: Binding(get: { options.smartEnabled }, set: { options.smart = $0 }))
+                        Picker(options.smartEnabled ? "Minimum in 5 min" : "In five minutes", selection: $options.tokens) {
                             ForEach([25000, 50000, 100000], id: \.self) { Text("\($0 / 1000)K fresh tokens").tag($0) }
                         }
-                        setting("Only sustained use", isOn: $options.sustained)
-                        if options.sustained {
+                        if options.smartEnabled {
+                            Text("Learns your pace over 30 days. Looks for sustained spikes or repeated failures.")
+                                .font(.caption).foregroundStyle(Ink.muted)
+                            ForEach(Provider.allCases, id: \.self) { provider in
+                                if provider == .codex || options.claude {
+                                    let profile = provider == .codex ? monitor.activity?.codex : monitor.activity?.claude
+                                    HStack {
+                                        Text(provider.rawValue)
+                                        Spacer()
+                                        Text(profile?.label(options.tokens) ?? "Checking…").foregroundStyle(Ink.muted)
+                                    }.font(.callout)
+                                }
+                            }
+                            setting("Unexplained drops", isOn: Binding(get: { options.dropsEnabled }, set: { options.drops = $0 }))
+                            Text("For enabled limits, flag a loss of 5 points in 15 minutes with no matching work on this Mac.")
+                                .font(.caption).foregroundStyle(Ink.muted)
+                        } else {
+                            setting("Only sustained use", isOn: $options.sustained)
+                        }
+                        if !options.smartEnabled && options.sustained {
                             Text("Requires repeated use over at least two minutes. A single large reply won’t trigger it.").font(.caption).foregroundStyle(Ink.muted)
                         }
                     }

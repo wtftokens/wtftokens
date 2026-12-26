@@ -3,6 +3,49 @@ import SwiftUI
 
 @main @MainActor struct Preview {
     static func main() throws {
+        if CommandLine.arguments.contains("--verify-smart") {
+            let legacy = AlertOptions(arguments: ["--notify", "--with-claude"])
+            var options = try JSONDecoder().decode(AlertOptions.self, from: JSONEncoder().encode(legacy))
+            precondition(options.arguments.contains("--smart") && options.dropsEnabled)
+            options.claudeWeek = 10
+            func simulate(_ provider: Provider, interruption: String = "") -> [BarNotice] {
+                var detector = DropDetector()
+                var notices = [BarNotice]()
+                for tick in stride(from: 0, through: 200, by: 5) {
+                    let now = Double(tick + 10000)
+                    if interruption == "sleep" && (25...60).contains(tick) { continue }
+                    let at = tick < 10 ? 10000.0 : tick < 20 ? 10010 : tick < 105 ? 10020 : 10105
+                    let reset = interruption == "reset" && tick >= 20 ? 13000.0 : 12000
+                    let reading = Snapshot.Window.Reading(minutes: provider == .claude ? 10080 : 300,
+                        used: tick < 10 ? 20 : tick < 20 ? 23 : tick < 105 ? 26 : 32,
+                        reset: interruption == "expired" ? now : reset,
+                        at: interruption == "stale" ? at - 200 : at)
+                    if let notice = detector.check(provider, rows: tick == 40 && interruption == "missing" ? [] : [reading],
+                        idle: tick != 45 || interruption != "busy", now: now, options: options,
+                        limitAlert: tick == 45 && interruption == "limit") {
+                        precondition(tick == 80 && notice.dropTime != nil)
+                        notices.append(notice)
+                    }
+                    if !interruption.isEmpty && tick == 100 { break }
+                }
+                return notices
+            }
+            for provider in Provider.allCases {
+                precondition(simulate(provider).count == 1)
+                for reason in ["reset", "sleep", "expired", "busy", "missing", "stale", "limit"] {
+                    precondition(simulate(provider, interruption: reason).isEmpty)
+                }
+            }
+            options.claudeWeek = 0
+            precondition(simulate(.claude).isEmpty)
+            options.drops = false
+            precondition(simulate(.codex).isEmpty)
+            options.smart = false
+            options.sustained = true
+            precondition(!options.arguments.contains("--smart") && options.arguments.contains("--sustained"))
+            print("Smart defaults, grace, quiet coverage, cooldown, invalid readings and opt-outs passed")
+            return
+        }
         if CommandLine.arguments.contains("--verify-history") {
             let now = Date()
             var history = AlertHistory()

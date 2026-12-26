@@ -4,6 +4,7 @@ struct ChatBurst: Decodable {
     let tokens: UInt64
     let id, title: String?
     let helper: Bool
+    var reason: String? = nil
 
     // Provider data may only select a UUID, never an executable, URL or command.
     var destination: String? {

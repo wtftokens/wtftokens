@@ -6,7 +6,7 @@ Early development. No published packages. The CLI has been built and tested on A
 
 ## Install on Mac
 
-Private Beta 5 targets Apple silicon Macs running macOS 14 or later.
+Private Beta 6 targets Apple silicon Macs running macOS 14 or later.
 It is ad hoc signed. macOS may block downloaded copies until Developer ID
 signing and notarization are complete.
 
@@ -151,6 +151,7 @@ cargo test --locked --all-targets
 python3 tests/replay.py
 python3 tests/watch.py target/debug/wtftokens
 python3 tests/menu_watch.py target/debug/wtftokens
+python3 tests/smart_alerts.py target/debug/wtftokens
 python3 tests/menu_usage.py target/debug/wtftokens
 python3 tests/terminal.py target/debug/wtftokens  # Unix
 cargo audit --deny warnings
@@ -250,13 +251,26 @@ five-hour and weekly limit, separately for Codex and Claude Code.
 The first fresh reading at or below the selected amount triggers a bar
 once per reset and threshold. Claude limits require **Connect**.
 
-**Heavy chat or helper use** watches for 25K, 50K or 100K fresh tokens
-in five minutes. **Only sustained use** also requires three responses
-spanning at least two minutes, with at least half the selected volume
-remaining after excluding the biggest response. The bar disappears after
-ten seconds. Click an allowance alert to review the provider. Click a
-chat alert to open its conversation, or × to dismiss. A helper points
-to its parent chat. Each new crossing gets its own alert per root chat.
+**Heavy chat or helper use** lets you choose a minimum of 25K, 50K or
+100K fresh tokens in five minutes. **Smart alerts** starts on for chat
+monitoring. Settings shows a typical alert threshold for each provider
+based on the last 30 days. While learning, it uses a 100K minimum.
+A volume spike needs three responses over at least two minutes and
+substantial work beyond the largest response. Codex retry loops and
+possible runaway activity can warn sooner, above your chosen minimum.
+One smart chat bar appears per provider per 15 minutes. Look in Recent
+alerts for other qualifying chats. Low allowance alerts stay separate.
+Turn smart alerts off for fixed thresholds, with optional sustained use.
+
+**Unexplained drops** watches enabled limits during smart monitoring.
+If an allowance falls by at least five percentage points within 15
+minutes while this Mac appears idle, the W waits another minute for
+delayed activity. Click the alert to review recent usage. Other devices,
+apps or missing records could explain the difference. Claude needs
+both chat monitoring and Connect for this check.
+
+The bar disappears after ten seconds. Click a chat alert to open the
+conversation, or × to dismiss. A helper points to its parent chat.
 **Preview bar** shows an example without changing alert settings.
 
 The W menu replaces its previous system notification job on upgrade.
@@ -290,6 +304,7 @@ For a synthetic layout preview, run
 swiftc -parse-as-library -D PREVIEW -module-cache-path "$PWD/target/swift-cache" macos/*.swift -o target/render-menu
 target/render-menu --verify-quota
 target/render-menu --verify-monitor
+target/render-menu --verify-smart
 target/render-menu --verify-links
 target/render-menu --verify-history
 target/render-menu --usage
