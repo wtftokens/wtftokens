@@ -201,3 +201,16 @@ swiftc -parse-as-library -D PREVIEW -module-cache-path "$PWD/target/swift-cache"
 target/render-menu
 open target/menu-preview.png
 ```
+
+### Will my allowance last?
+
+The weekly card estimates whether you will reach reset at your current
+average pace. It needs at least a day of readings and a measurable change.
+The daily guide spreads what remains evenly until reset. Both use recorded
+account percentages, independent of the token counts in your chats.
+
+Open **What’s wasting my tokens?** for current warnings and a review of
+the chosen dates. Check repeated failures first. Busy moments show the
+largest five-minute spike in each chat or its helpers above the 50,000
+fresh token threshold. Large tasks can be productive. The app cannot
+measure how much usage could have been avoided.

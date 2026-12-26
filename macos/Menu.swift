@@ -25,11 +25,18 @@ struct Snapshot: Decodable {
         let reading: Reading
         let expired: Bool
     }
+    struct Forecast: Decodable {
+        let daily_budget, daily_rate, runs_out: Double?
+    }
+    let forecast: Forecast?
     struct Chat: Decodable {
         let project: String?
         let started: TimeInterval
         let work, reused, helpers: Int
         let active: Bool
+        let retries, peak: Int
+        let peak_at: TimeInterval
+        let helper_peak: Bool
     }
     struct Alert: Decodable {
         let project: String?
@@ -71,6 +78,7 @@ func readSnapshot(_ period: Period) throws -> Snapshot {
 }
 
 @MainActor final class Model: ObservableObject {
+    @Published var reviewing = false
     @Published var period = Period.today
     @Published var snapshot: Snapshot?
     @Published var busy = false
@@ -124,6 +132,7 @@ struct Allowance: View {
                             .frame(width: g.size.width * remaining / 100)
                     }
                 }.frame(height: 6)
+                Pace(forecast: snapshot.forecast, used: week.used)
                 Text("Last reported " + moment(week.at)).font(.caption).foregroundStyle(.white.opacity(0.8))
             } else {
                 Text("Waiting for Codex to report a new limit.").font(.callout)
@@ -225,21 +234,124 @@ struct Advice: View {
     }
 }
 
+struct Pace: View {
+    let forecast: Snapshot.Forecast?
+    let used: Double
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if used >= 100 {
+                Text("Weekly limit reached. Wait for the reset.")
+            } else if let forecast {
+                if let rate = forecast.daily_rate {
+                    if let end = forecast.runs_out {
+                        Text("At this pace, you may run out around " + moment(end) + ".")
+                            .foregroundStyle(.yellow)
+                    } else {
+                        Text("At this pace, you should make it to reset.")
+                    }
+                    Text("You've averaged about " + percent(rate) + " of your weekly limit per day.")
+                        .font(.caption)
+                } else {
+                    Text("Still learning your pace").fontWeight(.medium)
+                }
+                if let budget = forecast.daily_budget {
+                    Text("Daily guide · " + percent(budget) + " of your weekly limit until reset")
+                        .font(.callout)
+                } else if forecast.daily_rate == nil {
+                    Text("Too little history to predict when you'll run out.").font(.caption)
+                }
+            } else {
+                Text("Waiting for a fresh reading to estimate your pace.")
+            }
+        }.fixedSize(horizontal: false, vertical: true)
+    }
+
+    func percent(_ value: Double) -> String {
+        value < 0.1 ? "under 0.1%" : value.formatted(.number.precision(.fractionLength(0...1))) + "%"
+    }
+}
+
+struct Review: View {
+    let data: Snapshot
+
+    var body: some View {
+        let retries = data.chats.filter { $0.retries > 0 }
+        let busy = data.chats.filter { $0.peak >= 50000 }.sorted { $0.peak > $1.peak }
+        VStack(alignment: .leading, spacing: 13) {
+            Label(retries.isEmpty ? "No repeated failures found" : "Repeated failures",
+                  systemImage: retries.isEmpty ? "checkmark.circle" : "arrow.triangle.2.circlepath")
+                .font(.headline)
+            if !retries.isEmpty {
+                Text("The same action failed at least three times in two minutes. Check the error before asking Codex to try again.")
+                ForEach(Array(retries.enumerated()), id: \.offset) { _, chat in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(chat.project ?? "Codex chat").fontWeight(.semibold)
+                        Text("Started " + moment(chat.started) + " · " + String(chat.retries) + (chat.retries == 1 ? " retry loop" : " retry loops")).font(.callout)
+                    }
+                }
+            }
+            Divider()
+            Label("Busy moments", systemImage: "waveform.path.ecg").font(.headline)
+            if busy.isEmpty {
+                Text("No chat or helper used 50,000 fresh tokens in five minutes in the available records.")
+            } else {
+                Text("These chats or helpers used at least 50K fresh tokens in five minutes. A big task can explain a spike. Check for work Codex did twice.")
+                ForEach(Array(busy.enumerated()), id: \.offset) { _, chat in
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack {
+                            Text(chat.project ?? "Codex chat").fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
+                            Spacer()
+                            Text(compact(chat.peak) + " tokens").monospacedDigit().fontWeight(.semibold)
+                        }
+                        Text((chat.helper_peak ? "Helper" : "Main chat") + " · Peak ended " + moment(chat.peak_at))
+                        Text("Chat started " + moment(chat.started)).font(.caption).foregroundStyle(.secondary)
+                    }.padding(12).background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+                }
+            }
+            if data.partial {
+                Text("Some activity is missing from the records.").font(.caption).foregroundStyle(.secondary)
+            }
+        }.fixedSize(horizontal: false, vertical: true)
+    }
+}
+
 struct Breakdown: View {
     @ObservedObject var model: Model
     let data: Snapshot
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Allowance(snapshot: data)
-                ForEach(Array(data.alerts.enumerated()), id: \.offset) { _, alert in
-                    Advice(alert: alert)
+                if model.reviewing {
+                    Button { model.reviewing = false } label: {
+                        Label("Overview", systemImage: "chevron.left")
+                    }.buttonStyle(.plain).foregroundStyle(.secondary)
+                    Text("What’s wasting my tokens?").font(.title3.bold())
+                    ForEach(Array(data.alerts.enumerated()), id: \.offset) { _, alert in
+                        Advice(alert: alert)
+                    }
+                } else {
+                    Allowance(snapshot: data)
+                    Button { model.reviewing = true } label: {
+                        HStack {
+                            Image(systemName: data.alerts.isEmpty ? "magnifyingglass" : "exclamationmark.triangle.fill")
+                                .foregroundStyle(data.alerts.isEmpty ? teal : Color.orange)
+                            Text("What’s wasting my tokens?").fontWeight(.medium)
+                            Spacer()
+                            if !data.alerts.isEmpty { Text("Check now").font(.caption.bold()) }
+                            Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                        }.padding(12).background(teal.opacity(0.09), in: RoundedRectangle(cornerRadius: 12))
+                    }.buttonStyle(.plain)
+                    Text("Where your tokens went").font(.headline)
                 }
-                Text("Where your tokens went").font(.headline)
                 Picker("Period", selection: $model.period) {
                     ForEach(Period.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }.labelsHidden().pickerStyle(.segmented).disabled(model.busy)
-                Usage(data: data).id(model.period)
+                if model.reviewing {
+                    Review(data: data)
+                } else {
+                    Usage(data: data).id(model.period)
+                }
             }.padding(.horizontal, 18).padding(.bottom, 16)
         }
     }
@@ -261,7 +373,7 @@ struct Panel: View {
                     .buttonStyle(.plain).disabled(model.busy).help("Refresh usage").accessibilityLabel("Refresh usage")
             }.padding(.horizontal, 18).padding(.vertical, 14)
             if let data = model.snapshot {
-                Breakdown(model: model, data: data)
+                Breakdown(model: model, data: data).id(model.reviewing)
             } else {
                 Spacer()
                 if model.failed {
@@ -335,6 +447,7 @@ struct Panel: View {
         timer?.invalidate()
         timer = nil
         model.snapshot = nil
+        model.reviewing = false
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if !popover.isShown { toggle() }
