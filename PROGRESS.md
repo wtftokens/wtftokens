@@ -33,3 +33,4 @@
 - Claude Code allowance and private beta 2
 - Beta 3 · W alerts
 - Beta 4 · Open chat from W alerts
+- Beta 5 · Where did my usage go? and recent alerts

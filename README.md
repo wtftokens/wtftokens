@@ -6,7 +6,7 @@ Early development. No published packages. The CLI has been built and tested on A
 
 ## Install on Mac
 
-Private Beta 4 targets Apple silicon Macs running macOS 14 or later.
+Private Beta 5 targets Apple silicon Macs running macOS 14 or later.
 It is ad hoc signed. macOS may block downloaded copies until Developer ID
 signing and notarization are complete.
 
@@ -31,7 +31,7 @@ The draft disappears when you close the menu.
 
 ## Claude Code
 
-Select **Claude Code** at the top of the menu, then **All time** to try
+Select **Claude Code** at the top of the menu, then **Where did my usage go? → All time** to try
 an existing history. Reports cover assistant replies in local project
 transcripts, helper usage, cache reads and five-minute spikes. Browser
 chats and command retry detection are outside the Claude Code adapter.
@@ -151,6 +151,7 @@ cargo test --locked --all-targets
 python3 tests/replay.py
 python3 tests/watch.py target/debug/wtftokens
 python3 tests/menu_watch.py target/debug/wtftokens
+python3 tests/menu_usage.py target/debug/wtftokens
 python3 tests/terminal.py target/debug/wtftokens  # Unix
 cargo audit --deny warnings
 cargo deny check
@@ -224,11 +225,22 @@ volume signal and does not imply waste or a billing amount.
 ## Mac menu bar
 
 Open wtftokens.app and click the W with a dot near the clock. The weekly
-card shows the last recorded allowance and its timestamp. Choose Today,
-Yesterday or All time for detailed local usage. Expand a chat to separate
+card shows the last recorded allowance and its timestamp. Select **Where
+did my usage go?** for recent activity, Today, Yesterday or All time.
+Recent compares two allowance readings within the last hour when available,
+and ranks chats active during that interval. If there is no comparable
+pair, it shows the last hour of local activity. No connection is required
+for local totals. Expand a chat to open it where supported and separate
 main chat work, helpers and reused input. Projects can have multiple chats.
 Fresh tokens are uncached input plus output. Their shares cannot tell you
 how much weekly allowance each chat consumed.
+
+Click the bell for the five most recent alerts across Codex and Claude Code.
+A dot beside the W indicates unread alerts. Click an alert to go back to
+its chat or allowance. Mute a chat for 30 minutes without disabling account
+warnings. Repeat alerts for a linked chat replace the earlier entry.
+History starts when this version runs. It clears on quit, after 24 hours
+or when you choose **Clear**. Preview bars never enter the list.
 
 Warnings above the date selector refer to current activity. They suggest
 things to check before continuing. The app never interrupts Codex.
@@ -279,6 +291,9 @@ swiftc -parse-as-library -D PREVIEW -module-cache-path "$PWD/target/swift-cache"
 target/render-menu --verify-quota
 target/render-menu --verify-monitor
 target/render-menu --verify-links
+target/render-menu --verify-history
+target/render-menu --usage
+target/render-menu --history
 target/render-menu
 open target/menu-preview.png
 ```

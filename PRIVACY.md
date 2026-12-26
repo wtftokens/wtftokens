@@ -81,3 +81,13 @@ percentage used, observation time and reset time in
 up to a week of samples, pruned on updates. It remains until disconnected
 or deleted. Disconnect before changing accounts or moving the app.
 No credentials, provider API requests or usage uploads are required.
+
+## In-memory history
+
+The W holds up to five recent alerts, including timestamps, saved titles
+when enabled, and local chat links, in memory for up to 24 hours. Switching
+off Show chat names removes existing alert titles. Clear removes the list.
+Temporary chat mutes remain active for 30 minutes or until quit. Nothing
+from the alert list is persisted. The usage view receives matched UUIDs
+in its private menu pipe to reopen a chat. Percentages per chat describe
+only observed work on this Mac.

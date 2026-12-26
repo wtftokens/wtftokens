@@ -277,3 +277,22 @@ Swift accepts canonical UUIDs, targets the installed Codex bundle or
 runs Claude with separate --desktop and --resume arguments on click.
 The launcher never passes a prompt, title or transcript-provided directory.
 A missing target or a failed handoff opens a usage card in the menu.
+
+## Recent usage and alert history
+
+For menu --recent, retain up to one hour of account readings per window
+across worker and large-file merges. The ten-minute alert horizon is
+unchanged. Walk backwards from a live reading at most 30 minutes old.
+Stop at a decrease, reset, over 60 seconds of reset drift or more than
+30 minutes between readings. Prefer a weekly change, then a five-hour
+change, then a comparable flat pair. Compare completed seconds (first,
+last] using the existing half-open local range. If no pair is suitable,
+keep the caller's last-hour range. Chat shares exclude reused input.
+Match root filenames against process-local identity hashes for opt-in
+menu links. Skip incomplete or unresolved targets. Reports omit links.
+
+AlertHistory retains the latest five real notices across providers in
+memory. Replace prior entries for the same linked chat. Prune after
+24 hours and mark read on opening history. Chat mutes use the provider
+and validated parent ID for 30 minutes. Account alerts have no chat
+target and bypass mutes. Dropping title consent redacts buffered titles.
