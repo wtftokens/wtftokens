@@ -3,7 +3,7 @@
 wtftokens reads local Codex and Claude Code session JSONL files. They can contain private
 prompts, code and tool output. The reader examines bytes in memory to find
 quota, thread and command-completion events. No session content is written to disk by the application.
-Its account history and file positions disappear when the process exits.
+The CLI’s account history and file positions disappear when the process exits.
 
 Terminal and JSON output can reveal usage patterns and reset times. Treat
 redirected output as private. The CLI has no accounts, runtime network
@@ -57,3 +57,16 @@ Beta feedback uses the system clipboard only when you click Copy feedback.
 It includes the selected provider, beta version, rating and your own words.
 Clipboard managers and Universal Clipboard may have access. Avoid sensitive
 information. The app does not transmit feedback or keep a feedback archive.
+
+## Optional Claude Code allowance
+
+The menu checks the statusLine entry in Claude Code settings.json. Connect
+adds a command pointing to this installed app and rewrites the JSON, preserving
+other settings. Disconnect removes the matching entry and usage file. The
+helper can run even with the menu closed. It receives status line JSON on
+standard input, discards unrelated fields and stores only window length,
+percentage used, observation time and reset time in
+~/Library/Application Support/wtftokens/Claude/usage.json. The file holds
+up to a week of samples, pruned on updates. It remains until disconnected
+or deleted. Disconnect before changing accounts or moving the app.
+No credentials, provider API requests or usage uploads are required.

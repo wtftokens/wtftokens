@@ -193,6 +193,7 @@ struct SettingsPanel: View {
                     })).disabled(model.busy)
                     Text("Names stay on this Mac and never appear in alerts.").font(.caption).foregroundStyle(Ink.muted)
                 }.insetSurface()
+                ClaudeConnection(model: model, settings: true).insetSurface()
                 HStack {
                     Text("Notifications").font(.headline)
                     Spacer()

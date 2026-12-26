@@ -70,7 +70,13 @@ func readSnapshot(_ period: Period, provider: Provider) throws -> Snapshot {
     let process = Process()
     process.executableURL = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("engine")
     process.arguments = ["menu", String(from), String(to)] + (UserDefaults.standard.bool(forKey: "hideTitles") ? [] : ["--titles"])
-    if provider == .claude { process.arguments?.append("--claude") }
+    if provider == .claude {
+        process.arguments?.append("--claude")
+        if let file = ClaudeQuota.live.input() {
+            process.standardInput = file
+            process.arguments?.append("--quota-input")
+        }
+    }
     let pipe = Pipe()
     process.standardOutput = pipe
     process.standardError = FileHandle.nullDevice
@@ -115,6 +121,7 @@ private func moment(_ seconds: TimeInterval) -> String {
 
 struct Allowance: View {
     let snapshot: Snapshot
+    var claude = false
     var body: some View {
         let week = snapshot.windows.first { $0.reading.minutes == 10080 && !$0.expired }?.reading
         VStack(alignment: .leading, spacing: 11) {
@@ -141,11 +148,29 @@ struct Allowance: View {
                 Pace(forecast: snapshot.forecast, used: week.used)
                 Text("Last reported " + moment(week.at)).font(.caption).foregroundStyle(.white.opacity(0.8))
             } else {
-                Text("Waiting for Codex to report a new limit.").font(.callout)
+                Text(claude ? "Waiting for a new weekly reading." : "Waiting for Codex to report a new limit.").font(.callout)
             }
+            if claude { shortWindow(week?.at) }
         }
         .foregroundStyle(.white).padding(16)
         .background(AllowanceSurface())
+    }
+
+    @ViewBuilder private func shortWindow(_ weeklyTime: TimeInterval?) -> some View {
+        Divider().overlay(.white.opacity(0.25))
+        if let short = snapshot.windows.first(where: { $0.reading.minutes == 300 && !$0.expired })?.reading {
+            HStack {
+                let left = (100.0 - short.used).formatted(.number.precision(.fractionLength(0...1)))
+                Text("5 hours · " + left + "% left").bold()
+                Spacer()
+                Text("Resets " + moment(short.reset)).font(.caption)
+            }
+            if short.at != weeklyTime {
+                Text("Last reported " + moment(short.at)).font(.caption)
+            }
+        } else {
+            Text("Waiting for a new 5-hour reading.").font(.callout)
+        }
     }
 }
 
@@ -339,7 +364,11 @@ struct Breakdown: View {
                         Advice(alert: alert)
                     }
                 } else {
-                    if model.provider == .claude { ClaudeSummary(data: data) } else { Allowance(snapshot: data) }
+                    if model.provider == .claude && !data.windows.contains(where: { !$0.expired }) {
+                        ClaudeConnection(model: model).insetSurface()
+                    } else {
+                        Allowance(snapshot: data, claude: model.provider == .claude)
+                    }
                     Button { model.reviewing = true } label: {
                         HStack {
                             Image(systemName: data.alerts.isEmpty ? "magnifyingglass" : "exclamationmark.triangle.fill")
@@ -443,6 +472,7 @@ struct Panel: View {
     private let model = Model()
     private var timer: Timer?
     private var welcome: NSWindow?
+    private var outsideClicks: Any?
 
     private func showWelcome() {
         let panel = NSWindow(contentViewController: NSHostingController(rootView:
@@ -462,6 +492,10 @@ struct Panel: View {
     }
 
     static func main() {
+        if CommandLine.arguments.dropFirst().first == "--claude-line" {
+            ClaudeQuota.live.run()
+            return
+        }
         if CommandLine.arguments.contains("--enable-login") {
             do {
                 if SMAppService.mainApp.status != .enabled { try SMAppService.mainApp.register() }
@@ -527,11 +561,22 @@ struct Panel: View {
         if popover.isShown { popover.performClose(nil); return }
         guard let button = item.button else { return }
         model.refresh()
+        NSApp.activate()
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        guard popover.isShown else { return }
+        popover.contentViewController?.view.window?.makeKey()
+        outsideClicks = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] _ in
+            self?.popover.performClose(nil)
+        }
         timer = Timer.scheduledTimer(timeInterval: 30, target: self, selector: #selector(refresh), userInfo: nil, repeats: true)
     }
     @objc func refresh() { if !model.settings && !model.feedback { model.refresh() } }
+    func applicationDidResignActive(_ notification: Notification) {
+        if popover.isShown { popover.performClose(nil) }
+    }
     func popoverDidClose(_ notification: Notification) {
+        if let outsideClicks { NSEvent.removeMonitor(outsideClicks) }
+        outsideClicks = nil
         timer?.invalidate()
         timer = nil
         model.snapshot = nil

@@ -22,21 +22,6 @@ enum Provider: String, CaseIterable {
     }
 }
 
-struct ClaudeSummary: View {
-    let data: Snapshot
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("CLAUDE CODE").font(.system(size: 10, weight: .semibold)).tracking(1.3)
-            Text(data.chats.isEmpty ? "No chats in this period" :
-                    "\(data.chats.count) " + (data.chats.count == 1 ? "chat" : "chats"))
-                .font(.system(size: 27, weight: .bold, design: .rounded))
-            Text("Usage comes from Claude Code on this Mac. Your plan balance and chats on claude.ai aren’t included.")
-                .font(.callout).foregroundStyle(.white.opacity(0.86)).fixedSize(horizontal: false, vertical: true)
-        }.frame(maxWidth: .infinity, alignment: .leading).padding(17)
-            .foregroundStyle(.white).background(AllowanceSurface())
-    }
-}
-
 struct Feedback: View {
     @ObservedObject var model: Model
     @State private var ease = "Choose"
@@ -55,7 +40,7 @@ struct Feedback: View {
             Text("Leave out private details. Only your answer, comments, selected app and beta version are copied. Nothing is sent automatically.")
                 .font(.callout).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
             Button {
-                let text = "wtftokens beta 1 · " + model.provider.rawValue + "\nClarity: " + (ease == "Choose" ? "Skipped" : ease) + "\n" + comment
+                let text = "wtftokens beta 2 · " + model.provider.rawValue + "\nClarity: " + (ease == "Choose" ? "Skipped" : ease) + "\n" + comment
                 NSPasteboard.general.clearContents()
                 copied = NSPasteboard.general.setString(text, forType: .string)
             } label: {

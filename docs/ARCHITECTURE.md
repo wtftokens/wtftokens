@@ -229,7 +229,7 @@ groups helpers by session and agent identity. Start times reflect the
 earliest counted reply. Four readers at most scan a selected history.
 The Claude watcher checks recently modified files every ten seconds and
 reuses unchanged numeric results. A changed recent transcript is reread.
-The two providers have independent burst latches. Only Codex feeds Meter.
+The two providers have independent burst latches. Only Codex transcripts feed Meter.
 
 As described in Anthropic's [cache accounting guide](https://platform.claude.com/docs/en/build-with-claude/prompt-caching),
 total input includes normal input, cache writes and cache reads. Fresh
@@ -244,3 +244,15 @@ draft and a user-initiated clipboard write. There is no submission endpoint.
 For a trusted tree run
 `python3 -B tests/claude_replay.py target/release/wtftokens ~/.claude/projects`
 to compare independent daily, cache and helper accounting.
+
+### Claude Code allowance
+
+An opt-in [Claude Code status line](https://code.claude.com/docs/en/statusline)
+runs the menu executable with --claude-line before AppKit startup. The
+helper accepts up to one MiB on stdin, extracts only five_hour and seven_day
+rate limits, and serializes updates under a directory lock. Atomic snapshots
+retain one numeric reading per window per 15-minute bucket. Settings changes
+require an absent or exactly matching command. The menu passes a read-only
+file descriptor to a separate Rust Meter via menu --claude --quota-input.
+Expired limits are hidden. Forecast guards are shared with Codex.
+This assumes one account per installation and a stable app location.
