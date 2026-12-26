@@ -8,7 +8,7 @@ site = root / "docs"
 script = (site / "site/app.js").read_text(encoding="utf-8")
 html = (site / "index.html").read_text(encoding="utf-8")
 for asset in re.findall(r'(?:src|href|poster)="(site/[^"]+)"', html):
-    assert (site / asset).is_file(), asset
+    assert (site / asset.split("?")[0]).is_file(), asset
 
 assert 'src="site/demo-narrated.mp4"' in html
 assert 'href="site/demo.mp4"' in html
@@ -16,6 +16,8 @@ assert '<track kind="captions"' in html
 assert (site / "site/demo.vtt").read_text().startswith("WEBVTT")
 assert 'controls playsinline muted' in html
 
+assert html.index('data-setup="ai"') < html.index('data-setup="manual"')
+assert 'class="btn" id="copy"' in html
 guides = [root / "README.md", root / "windows/GET-STARTED.md"]
 prompts = re.findall(r'^    prompt: (".*")$', script, re.M)
 paths = re.findall(r"file: '(/releases/download/[^']+)'", script)

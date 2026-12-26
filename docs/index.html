@@ -6,8 +6,8 @@
 <title>wtftokens — See where your Codex and Claude Code usage went</title>
 <meta name="description" content="Catch busy chats, check what ran while you were away and see if your allowance will last. Free, open-source usage monitor for Mac and Windows.">
 <link rel="icon" href="site/icon.png">
-<link rel="stylesheet" href="site/style.css">
-<script defer src="site/app.js"></script>
+<link rel="stylesheet" href="site/style.css?v=2">
+<script defer src="site/app.js?v=2"></script>
 </head>
 <body>
 <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -33,10 +33,13 @@
 <svg class="silk" viewBox="0 0 1440 700" preserveAspectRatio="none" aria-hidden="true"></svg>
 <div class="wrap stage">
 <div class="pitch">
-<div class="eyebrow"><i></i>Free &amp; open source</div>
+<div class="eyebrow"><i></i>Free &amp; open source · Mac &amp; Windows</div>
 <h1>Where did my<br><span>tokens go?</span></h1>
 <p>See which Codex and Claude Code chats are using your quota. Get a heads-up before you run out.</p>
-<div class="actions"><a class="btn" data-install="mac" href="https://github.com/wtftokens/wtftokens/releases/tag/v0.1.0-beta.9"><svg><use href="#apple"/></svg>Get for Mac</a><a class="btn secondary" data-install="windows" href="https://github.com/wtftokens/wtftokens/releases/tag/windows-v0.1.0-beta.9"><svg><use href="#win"/></svg>Get for Windows</a></div>
+<div class="actions">
+<a class="btn" data-setup="ai" href="https://github.com/wtftokens/wtftokens#install-with-ai"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4Q11 13 19 14Q11 15 10 23Q9 15 1 14Q9 13 10 4Z" fill="currentColor"/><path d="M19 1V8M15.5 4.5H22.5"/></svg>Install with AI</a>
+<a class="btn secondary" data-setup="manual" href="https://github.com/wtftokens/wtftokens/releases"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>Download</a>
+</div>
 <a class="watch" href="#demo"><svg><use href="#play"/></svg>Watch demo <span>0:19</span></a>
 </div>
 <div class="showcase" role="group" aria-label="Interactive preview with example usage">
@@ -124,13 +127,21 @@
 </main>
 <footer class="wrap"><a class="brand" href="#install"><svg><use href="#w"/></svg>wtftokens</a><a href="#install">Install</a><a href="https://github.com/wtftokens/wtftokens/issues">Feedback ↗</a></footer>
 <dialog aria-labelledby="title"><button class="close" aria-label="Close">×</button>
-<h2 id="title"></h2><p id="requirements"></p>
-<a id="download" class="btn"></a>
-<p id="security"></p>
-<h3>Install with AI</h3><p id="instructions"></p>
-<button class="btn secondary" id="copy">Copy install prompt</button>
+<h2 id="title">Install with AI</h2>
+<div class="platforms" role="group" aria-label="Choose your computer">
+<button data-install="mac"><svg><use href="#apple"/></svg>Mac</button>
+<button data-install="windows"><svg><use href="#win"/></svg>Windows</button>
+</div>
+<p id="requirements"></p>
+<div id="assistant">
+<p id="instructions"></p>
+<button class="btn" id="copy">Copy install prompt</button>
 <div role="status"></div>
 <details id="prompt"><summary>Read the prompt</summary><textarea readonly aria-label="Installation prompt"></textarea></details>
-<details id="manual"><summary>Install by hand</summary><ol></ol></details>
+</div>
+<a id="download" class="btn"></a>
+<div id="manual"><ol></ol></div>
+<p id="security"></p>
+<button id="switch"></button>
 </dialog>
 </body></html>

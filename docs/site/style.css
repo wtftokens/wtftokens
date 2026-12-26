@@ -126,3 +126,14 @@ article p{font-size:14px}h3{font-size:17px}footer{gap:14px;font-size:13px}footer
 #faq a{color:#eee;text-decoration:underline;text-underline-offset:4px}
 #faq p a{display:inline;margin:0}
 @media(max-width:520px){#faq summary{font-size:17px}}
+
+.platforms{display:flex;padding:4px;background:#090909;border-radius:14px;margin-top:22px}
+.platforms button{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;padding:11px 0;border-radius:11px;font-size:15px;font-weight:600;color:#bbb}
+.platforms [aria-pressed=true]{color:white;background:#303030}
+.platforms svg{width:17px}
+#requirements{font-size:13px;color:#aaa}
+#security{font-size:14px;padding-top:14px}
+#instructions a,#switch{color:white;text-decoration:underline;text-underline-offset:3px}
+#switch{font-size:15px}
+#download[hidden]{display:none}
+@media(max-width:380px){.pitch .eyebrow{font-size:10px;letter-spacing:.08em}}

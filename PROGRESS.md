@@ -240,3 +240,7 @@ All changes remain local.
 
 Serve the static site from main /docs with .nojekyll. The installer
 links and prompts are pinned to their respective Beta 9 releases.
+
+Published at https://wtftokens.github.io/wtftokens/ with HTTPS. Install
+with AI is the primary action. Both setup paths share a platform selector,
+and Windows includes its required installer link before the prompt.

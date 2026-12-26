@@ -79,7 +79,7 @@ const platforms = {
     title: 'Mac', requirements: 'Apple M-series chip · macOS 14 or newer',
     file: '/releases/download/v0.1.0-beta.9/wtftokens-0.1.0-beta.9-arm64.dmg',
     warning: 'Apple hasn’t notarized this beta. If macOS can’t verify it, see the <a href="'+macGuide+'">first-launch screenshots</a>. Stop if you see a damage or malware warning.',
-    ai: 'Paste this into a local Codex or Claude Code chat on your Mac. It can download the installer for you and check the file.',
+    ai: 'Copy the prompt below and paste it into Codex or Claude Code on your Mac. Your assistant will check the download and guide you through setup.',
     steps: ['Open the downloaded .dmg file.', 'Drag wtftokens into Applications and eject the disk image.', 'Open wtftokens from Applications, choose your settings and click Open my menu. Look for W near the clock.'],
     prompt: "Install wtftokens Beta 9 on this Mac. Follow the attached INSTALL.md or\nhttps://github.com/wtftokens/wtftokens/blob/v0.1.0-beta.9/INSTALL.md\nUse only the official Mac installer. Verify its SHA-256 before opening it:\n2ed6c5c11925c05e71bfdda6ba319ca460c161ac4f25cc0f07536ec81343758c\nStop if anything is missing, fails verification, or is already installed.\nKeep Mac security and my settings intact. Let me handle any prompts.\nExplain what you did and where to click next in simple terms.\nIf Apple can't verify the app or you can't confirm it opened, include\nthis exact clickable Markdown link in your reply, outside any code block.\n[See the Mac warning screenshots](https://github.com/wtftokens/wtftokens/blob/v0.1.0-beta.9/docs/FIRST-LAUNCH.md#2-read-the-warning-and-click-done)\nIf macOS reports damage or malware, skip the link and tell me to stop."
   },
@@ -87,24 +87,35 @@ const platforms = {
     title: 'Windows', requirements: 'Windows 11 · x64',
     file: '/releases/download/windows-v0.1.0-beta.9/wtftokens-0.1.0-beta.9-windows-x64-setup.exe',
     warning: 'This beta is unsigned. If Windows blocks the installer, stop and leave security settings on.',
-    ai: 'First save the installer in Downloads. Then paste this into a local Codex or Claude Code chat to check the file before opening it.',
+    ai: ' in Downloads. Then copy the prompt below and paste it into Codex or Claude Code on your PC to check the file before opening it.',
     steps: ['Open the downloaded setup.exe and click Install wtftokens.', 'Choose your settings, then click Open my menu.', 'Look for W beside the clock or under the up arrow.'],
     prompt: "Help me install wtftokens on Windows. Use only the local installer\nwtftokens-0.1.0-beta.9-windows-x64-setup.exe\nExpected SHA-256\n3432fdd109e18d8e4a2b7f2fd5db3f9675fce50f59d464c426cd878daf0f2ab9\n\nCheck that this PC runs Windows 11 x64. Stop if wtftokens is already\nrunning, present in Start, or installed under LocalAppData\\Programs\\wtftokens\nor Program Files. Point me to the W near the clock if it's running.\nIf the installer is missing, ambiguous, or a link, stop and ask me to\nselect the original file. Do not download or build anything.\nVerify the entire file with Get-FileHash -Algorithm SHA256 and -LiteralPath.\nIf anything fails or the hash differs, stop without running it.\nAsk me before opening the verified installer once, normally as my user.\nKeep Windows security enabled. Never unblock files, bypass SmartScreen,\napprove prompts, change settings or request passwords or administrator rights.\nIf Windows blocks the app, stop. Explain that this is an unsigned beta\nbuild and include this clickable link outside a code block.\n[Learn about Windows app protection](https://support.microsoft.com/en-us/windows/security/windows-security/app-browser-control-in-the-windows-security-app)\nIf the installer opens, tell me to click Install wtftokens. Let me choose\nthe privacy, Away Mode, alerts and sign-in options, then click Open my menu.\nLeave Claude Connect off. Never edit Claude settings.\nTell me where to find the W in the hidden icons near the clock.\nDistinguish launch requested, installed and opened. Only report success\nafter I confirm the dashboard opened. Keep the instructions short."
   }
 };
 const modal = $('dialog');
 const promptText = $('textarea');
-all('[data-install]').forEach(link => link.onclick = event => {
-  if(event.metaKey || event.ctrlKey || event.shiftKey || !modal.showModal) return;
-  event.preventDefault();
-  const os = platforms[link.dataset.install];
-  video.pause();
-  $('#title').textContent = 'Get wtftokens for '+os.title;
+let platform = /Win/i.test(navigator.platform) ? 'windows' : 'mac';
+let assisted = true;
+function showSetup() {
+  const os = platforms[platform];
+  all('[data-install]').forEach(tab => tab.setAttribute('aria-pressed',tab.dataset.install === platform));
+  $('#title').textContent = assisted ? 'Install with AI' : 'Download wtftokens';
+  $('#assistant').hidden = !assisted;
+  $('#manual').hidden = $('#download').hidden = assisted;
+  $('#switch').textContent = assisted ? 'Prefer to install by hand?' : 'Install with AI instead';
   $('#requirements').textContent = os.requirements+' · Free beta';
-  $('#download').href = repo+os.file;
-  $('#download').textContent = 'Download for '+os.title+' ↓';
+  const download = $('#download');
+  download.href = repo+os.file;
+  download.textContent = 'Download for '+os.title+' ↓';
   $('#security').innerHTML = os.warning;
-  $('#instructions').textContent = os.ai;
+  const instructions = $('#instructions');
+  instructions.textContent = os.ai;
+  if (platform === 'windows') {
+    const link = document.createElement('a');
+    link.href = download.href;
+    link.textContent = 'save the Windows installer';
+    instructions.prepend('First, ', link);
+  }
   promptText.value = os.prompt;
   $('#manual ol').replaceChildren(...os.steps.map(step => {
     const li = document.createElement('li');
@@ -113,9 +124,25 @@ all('[data-install]').forEach(link => link.onclick = event => {
   }));
   all('dialog details').forEach(d => d.open = false);
   $('[role=status]').textContent = '';
-  modal.showModal();
   modal.scrollTop = 0;
+}
+all('[data-setup]').forEach(link => link.onclick = event => {
+  if(event.metaKey || event.ctrlKey || event.shiftKey || !modal.showModal) return;
+  event.preventDefault();
+  video.pause();
+  assisted = link.dataset.setup === 'ai';
+  showSetup();
+  modal.showModal();
 });
+all('[data-install]').forEach(tab => tab.onclick = () => {
+  platform = tab.dataset.install;
+  showSetup();
+});
+$('#switch').onclick = () => {
+  assisted = !assisted;
+  showSetup();
+  (assisted ? $('#copy') : $('#download')).focus();
+};
 $('.close').onclick = () => modal.close();
 modal.onclick = event => {
   if (event.target !== modal) return;
