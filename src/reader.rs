@@ -451,3 +451,42 @@ fn compact_type(record: &[u8]) -> Option<&[u8]> {
     kind[end..].strip_prefix(br#"","payload":{"#)?;
     Some(&kind[..end])
 }
+
+impl Reader {
+    /// Only called for a menu request with title display enabled. No prompt fallback.
+    pub fn add_titles(&self, history: &mut crate::sessions::report::History, path: &Path) {
+        const LIMIT: u64 = 8 * 1024 * 1024;
+        let Ok(meta) = path.symlink_metadata() else {
+            return;
+        };
+        if !meta.is_file() || meta.len() > LIMIT {
+            return;
+        }
+        let Ok(file) = File::open(path) else { return };
+        let mut rows: HashMap<_, _> = history.sessions.iter_mut().map(|s| (s.label, s)).collect();
+        let mut data = Vec::new();
+        if file.take(LIMIT + 1).read_to_end(&mut data).is_err() || data.len() as u64 > LIMIT {
+            return;
+        }
+        for line in data.split_inclusive(|c| *c == b'\n') {
+            if !line.ends_with(b"\n") || line.len() > 16384 {
+                continue;
+            }
+            let Ok(record) = serde_json::from_slice::<serde_json::Value>(line) else {
+                continue;
+            };
+            let Some(label) = self.index.label_for(&record["id"]) else {
+                continue;
+            };
+            let Some(row) = rows.get_mut(&label) else {
+                continue;
+            };
+            let Some(title) = record["thread_name"].as_str() else {
+                continue;
+            };
+            let clean=title.chars().filter(|c|!c.is_control() && !matches!(c,'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}'|'\u{200e}'|'\u{200f}')).take(120).collect::<String>();
+            let clean = clean.split_whitespace().collect::<Vec<_>>().join(" ");
+            row.title = (!clean.is_empty()).then_some(clean);
+        }
+    }
+}

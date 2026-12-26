@@ -6,6 +6,7 @@ use wtftokens::{Status, sessions::report::History};
 #[derive(Serialize, Default)]
 struct Chat {
     project: Option<String>,
+    title: Option<String>,
     started: i64,
     work: u64,
     reused: u64,
@@ -34,10 +35,11 @@ pub fn send(
             root = parent;
         }
         if let Some(issue) = t.issue {
-            alerts.push(serde_json::json!({"issue":issue,"project":root.project,"started":root.started,"helper":root.label!=t.label}));
+            alerts.push(serde_json::json!({"issue":issue,"title":root.title,"project":root.project,"started":root.started,"helper":root.label!=t.label}));
         }
         let chat = chats.entry(root.label).or_insert_with(|| Chat {
             project: root.project.clone(),
+            title: root.title.clone(),
             started: root.started,
             ..Default::default()
         });

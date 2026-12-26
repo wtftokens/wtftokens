@@ -37,3 +37,10 @@ session metadata and local start times. The internal menu output can
 therefore reveal project names. Keep it private when screen sharing.
 The normal CLI reports and desktop notifications omit those names.
 No chat text is used to name projects.
+
+The Mac app shows saved Codex chat titles by default. These may contain
+private information. Turn off **Show Codex chat names** before sharing
+your screen to skip the local title index and show project labels instead.
+This switch stores a boolean in app preferences. Titles pass through the
+private menu pipe only and are never saved by wtftokens or sent in alerts.
+No prompts are read to invent missing titles.

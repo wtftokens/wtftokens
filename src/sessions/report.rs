@@ -30,6 +30,8 @@ pub struct Thread {
     #[serde(skip)]
     pub project: Option<String>,
     #[serde(skip)]
+    pub title: Option<String>,
+    #[serde(skip)]
     pub started: i64,
     #[serde(skip)]
     pub active: bool,
@@ -104,6 +106,7 @@ pub(crate) fn build<'a>(
                     retries: if s.partial { 0 } else { s.failure_loops },
                     peak: (0, 0),
                     project: None,
+                    title: None,
                     started: 0,
                     active: s.state == "active",
                     issue: match s.warning() {

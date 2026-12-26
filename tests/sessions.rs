@@ -508,3 +508,32 @@ fn review_limits_peaks_and_retry_episodes_to_selected_dates() {
     assert_eq!(later.sessions[0].peak, (8500, BASE + 312));
     assert_eq!(later.sessions[0].retries, 0);
 }
+
+#[test]
+fn titles_are_opt_in_bounded_and_only_from_the_index() {
+    let mut tree = started("names");
+    tree.scan(10);
+    let mut h = tree.1.menu_history(BASE + 10, BASE..BASE + 11);
+    assert!(h.sessions[0].title.is_none());
+    let path = tree.0.join("index");
+    fs::write(
+        &path,
+        concat!(
+            "{\"id\":\"secret-thread\",\"thread_name\":\"old\"}\n",
+            "{\"id\":\"secret-thread\",\"thread_name\":\"Garden  plan\\u202e\\u001b\"}\n",
+            "{\"id\":\"secret-thread\",\"thread_name\":\"partial\"}"
+        ),
+    )
+    .unwrap();
+    tree.1.add_titles(&mut h, &path);
+    assert_eq!(h.sessions[0].title.as_deref(), Some("Garden plan"));
+    assert!(!serde_json::to_string(&h).unwrap().contains("Garden"));
+    #[cfg(unix)]
+    {
+        let link = tree.0.join("link");
+        std::os::unix::fs::symlink(&path, &link).unwrap();
+        h.sessions[0].title = None;
+        tree.1.add_titles(&mut h, &link);
+        assert!(h.sessions[0].title.is_none());
+    }
+}

@@ -159,3 +159,16 @@ For each thread, sort period-filtered deduplicated responses and sum fresh
 tokens in a trailing five-minute window, excluding the left boundary.
 Pick the largest single-thread peak per root chat, never adding simultaneous
 peaks across helpers. Live warnings remain independent of the date filter.
+
+## Chat titles and notification categories
+
+The private menu command accepts --titles. Only in that mode, match the
+local session_index.jsonl against the same process-local thread hashes.
+Use the last complete matching name. Skip nonregular files, indexes over
+8 MiB, records over 16 KiB and incomplete lines. Strip controls, truncate
+to 120 characters and display as plain text. Helpers use the root title.
+Regular report serialization omits names.
+
+The watcher accepts --quota-only or --sessions-only with --notify. An
+allowance-only plain watcher skips session reconstruction. A session-only
+watcher omits quota readings from notification decisions.

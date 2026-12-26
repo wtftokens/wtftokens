@@ -41,7 +41,12 @@ struct Args {
 #[derive(Subcommand)]
 enum Command {
     #[command(hide = true)]
-    Menu { since: i64, until: i64 },
+    Menu {
+        since: i64,
+        until: i64,
+        #[arg(long)]
+        titles: bool,
+    },
     /// Print the latest recorded account limits.
     Status,
     /// List reconstructed threads, parent links and failure episodes.
@@ -60,6 +65,12 @@ enum Command {
         /// Send generic desktop warnings on macOS or Linux.
         #[arg(long)]
         notify: bool,
+        /// Only notify for account allowance changes.
+        #[arg(long,requires="notify",conflicts_with_all=["sessions_only","session_tokens"])]
+        quota_only: bool,
+        /// Only notify for high use in a single chat.
+        #[arg(long, requires = "notify")]
+        sessions_only: bool,
         /// Five-minute uncached input plus output threshold per thread (default 50000).
         #[arg(long,requires="notify",value_parser=clap::value_parser!(u64).range(1..))]
         session_tokens: Option<u64>,
@@ -179,9 +190,19 @@ fn main() -> io::Result<()> {
         Some(Command::Watch {
             notify: true,
             session_tokens,
+            quota_only: false,
+            ..
         }) => Some(session_tokens.unwrap_or(50_000)),
         _ => None,
     };
+    let notify = matches!(args.command, Some(Command::Watch { notify: true, .. }));
+    let quota = !matches!(
+        args.command,
+        Some(Command::Watch {
+            sessions_only: true,
+            ..
+        })
+    );
     let mut reader = if interactive
         || threshold.is_some()
         || matches!(
@@ -194,19 +215,24 @@ fn main() -> io::Result<()> {
     };
     let mut screen = interactive.then(dashboard::Screen::enter).transpose()?;
     let mut previous = None;
-    let mut alerts = threshold.map(|_| alerts::Alerts::default());
+    let mut alerts = notify.then(alerts::Alerts::default);
     let mut notification_failed = false;
     loop {
         reader
             .scan_with_clock(&root, &mut meter, &unix_time)
             .map_err(|_| io::Error::other("cannot read sessions directory; check --sessions"))?;
-        if let Some(Command::Menu { since, until }) = args.command {
+        if let Some(Command::Menu {
+            since,
+            until,
+            titles,
+        }) = args.command
+        {
             let now = unix_time();
-            return menu::send(
-                reader.menu_history(now, since..until),
-                meter.status(now),
-                meter.forecast(now),
-            );
+            let mut history = reader.menu_history(now, since..until);
+            if titles && let Some(parent) = root.parent() {
+                reader.add_titles(&mut history, &parent.join("session_index.jsonl"));
+            }
+            return menu::send(history, meter.status(now), meter.forecast(now));
         }
         if let Some(Command::Report { by, day }) = args.command {
             return history::display(reader.history(unix_time(), day), by, args.json);
@@ -225,7 +251,7 @@ fn main() -> io::Result<()> {
                 0
             },
         };
-        let mut recent = if interactive || alerts.is_some() {
+        let mut recent = if interactive || threshold.is_some() {
             reader.sessions(unix_time())
         } else {
             Vec::new()
@@ -236,7 +262,9 @@ fn main() -> io::Result<()> {
             }
         }
         if let Some(alerts) = alerts.as_mut()
-            && alerts.update(&report.windows, &recent).is_err()
+            && alerts
+                .update(if quota { &report.windows } else { &[] }, &recent)
+                .is_err()
             && !notification_failed
         {
             notification_failed = true;

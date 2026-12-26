@@ -343,6 +343,10 @@ pub(crate) struct Index {
 }
 
 impl Index {
+    pub(crate) fn label_for(&self, id: &Value) -> Option<usize> {
+        self.labels.get(&key(id)?).copied()
+    }
+
     pub(crate) fn reconstruct<'a>(
         &mut self,
         period: Option<&std::ops::Range<i64>>,
