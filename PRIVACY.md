@@ -115,3 +115,15 @@ address, requested release and user agent. The updater sends no session
 records, chat titles or usage reports. Automatic checks, background
 downloads and system profiling are disabled by default. Building the
 Mac app downloads a pinned Sparkle distribution on first build.
+
+## Windows beta
+
+Windows keeps switches under the current user’s Software\wtftokens
+registry key. Claude Connect is optional. It adds a status line in
+Claude Code settings and saves numeric readings in
+`%LOCALAPPDATA%\wtftokens\usage.json`. Disconnect before changing
+accounts or uninstalling. Windows keeps the last five notices in memory
+until quit. Away Mode uses elapsed idle time and holds the latest
+report in memory for up to a day. Choosing Open chat passes a validated
+chat ID to the Codex protocol handler or Claude Code desktop handoff.
+The Windows installer and tray have no update or upload service.

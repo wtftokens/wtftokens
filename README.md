@@ -8,7 +8,8 @@
 
 <p align="center">
   <a href="#install-with-ai"><strong>Install with AI</strong></a> ·
-  <a href="#install-on-your-mac">Install manually</a> ·
+  <a href="windows/GET-STARTED.md">Windows 11</a> ·
+  <a href="#install-on-your-mac">Mac manual install</a> ·
   <a href="#catch-a-spike-while-you-work">Alerts</a> ·
   <a href="#away-mode">Away Mode</a> ·
   <a href="#will-your-allowance-last">Forecasts</a> ·
@@ -18,7 +19,17 @@
 
 ## Install with AI
 
-**Apple M-series Mac · macOS 14 or newer · Free beta**<br>
+| Choose your computer | Free beta |
+| --- | --- |
+| **Windows 11 · x64** | [Download the installer](https://github.com/wtftokens/wtftokens/releases/download/windows-v0.1.0-beta.9/wtftokens-0.1.0-beta.9-windows-x64-setup.exe) · [Copy the Windows AI prompt](windows/GET-STARTED.md) |
+| **Apple M-series Mac · macOS 14+** | [Copy the Mac AI prompt](#mac-installation) · [Install manually](#install-on-your-mac) |
+
+**On Windows**, save the installer in Downloads, then paste the [Windows prompt](windows/GET-STARTED.md) into Codex or Claude Code. The assistant checks the file before asking to open it. This beta is unsigned. If Windows blocks it, stop and leave security settings on.
+
+After setup, look for **W** near the clock or under the up arrow. Turn on alerts in **Settings** and try **Preview alert**. [See the Windows guide](windows/README.md) for Claude limits, Away Mode and uninstall instructions.
+
+### Mac installation
+
 Open **Claude Code** or **Codex** on your Mac. Copy the whole box below into a new chat. The assistant needs access to local files.
 
 ```text
@@ -38,6 +49,8 @@ If macOS reports damage or malware, skip the link and tell me to stop.
 **If your Mac blocks the app**, [see the first-launch screenshots](docs/FIRST-LAUNCH.md). Apple hasn’t notarized this beta. Never share your password in chat. [See what the assistant will do](INSTALL.md) or [install without AI](#install-on-your-mac).
 
 ## See how it works
+
+The tour and screenshots below show the Mac app. On Windows, open the W in your system tray and choose **Alerts** for recent warnings and Away Mode reports.
 
 ![22-second tour. A banner flags a busy chat. Away Mode reports repeated failures. The weekly forecast warns of an early limit, and the usage report shows which chat to check.](docs/images/tour.gif)
 

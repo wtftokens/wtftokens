@@ -122,22 +122,25 @@ struct Report {
     oversized: usize,
 }
 
-fn sessions_dir() -> Option<PathBuf> {
-    env::var_os("CODEX_HOME")
+fn provider_dir(variable: &str, default: &str, folder: &str) -> Option<PathBuf> {
+    env::var_os(variable)
+        .filter(|p| !p.is_empty())
         .map(PathBuf::from)
         .or_else(|| {
             env::var_os("HOME")
-                .or_else(|| env::var_os("USERPROFILE"))
-                .map(|home| PathBuf::from(home).join(".codex"))
+                .filter(|p| !p.is_empty())
+                .or_else(|| env::var_os("USERPROFILE").filter(|p| !p.is_empty()))
+                .map(|home| PathBuf::from(home).join(default))
         })
-        .map(|dir| dir.join("sessions"))
+        .map(|dir| dir.join(folder))
+}
+
+fn sessions_dir() -> Option<PathBuf> {
+    provider_dir("CODEX_HOME", ".codex", "sessions")
 }
 
 fn claude_dir() -> Option<PathBuf> {
-    env::var_os("CLAUDE_CONFIG_DIR")
-        .map(PathBuf::from)
-        .or_else(|| env::var_os("HOME").map(|p| PathBuf::from(p).join(".claude")))
-        .map(|p| p.join("projects"))
+    provider_dir("CLAUDE_CONFIG_DIR", ".claude", "projects")
 }
 
 fn reset_time(epoch: i64) -> String {
@@ -278,13 +281,19 @@ fn main() -> io::Result<()> {
                     Meter::default()
                 };
                 let pair = if recent { meter.comparison(now) } else { None };
-                menu::send(
-                    read(None, Some(menu::interval(pair, since, until)), titles)?,
-                    pair,
-                    chat_links,
-                    meter.status(now),
-                    meter.forecast(now),
-                )
+                let windows = meter.status(now);
+                // A status line can report allowance even with local chat saving disabled.
+                let history = match read(None, Some(menu::interval(pair, since, until)), titles) {
+                    Ok(history) => history,
+                    Err(_) if quota_input && !windows.is_empty() => {
+                        wtftokens::sessions::report::History {
+                            read_errors: 1,
+                            ..Default::default()
+                        }
+                    }
+                    Err(error) => return Err(error),
+                };
+                menu::send(history, pair, chat_links, windows, meter.forecast(now))
             }
             Some(Command::Report { by, day, .. }) => {
                 history::display(read(day, None, false)?, by, args.json)

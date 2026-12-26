@@ -120,3 +120,100 @@ Applications folder. Signature, quarantine and no-replace checks passed.
 The test simulated launch. Neither assistant installed to a live folder.
 Real hosted downloads, agent permissions and interactive first launch
 still need a clean Mac after publication. No remote changes.
+
+## Beta 9 published
+
+Published the GitHub prerelease at a9f6f92. All five checks passed after
+retrying a hosted Mac capacity cancellation. Verified the signed-out
+download byte for byte, its SHA-256, the tagged guides and the live README.
+The prerelease is manual and unnotarized. Full hosted installation on a
+separate Mac remains unverified.
+
+## Beta 9 live Install with AI test
+
+Codex and Claude Code ran the published prompt with a restricted test
+tool, separate temporary Applications folders and copies of one Chrome
+download from GitHub. Both retrieved the tagged guide, verified the hash,
+mounted read-only, checked the bundle and signature, preserved quarantine,
+installed without replacement, ejected and requested one launch. Gatekeeper
+blocked both. The running app and monitor retained their process IDs and
+executable hashes. No security prompts were approved.
+
+The test initially required Chrome attribution on the staged app. macOS
+kept quarantine but omitted the browser name. Codex stopped and ejected.
+The rerun checked browser attribution on the DMG and quarantine on both.
+Codex linked the visual guide directly. Claude gave a relative path.
+Independent downloads, default assistant permissions and first-run
+onboarding on a clean Mac remain unverified.
+
+## First-launch guide link
+
+With the revised README prompt and the original tagged installation
+instructions, Claude Code and Codex both returned the exact clickable
+link to step 2 in a simulated unverified-app warning. Verified the
+heading on GitHub and ran the offline beta checks. No new app build.
+
+## Windows x64 private preview
+
+Added a native WPF tray and opt-in alert banners over the existing Rust
+menu and watcher pipes. Both providers now fall back to USERPROFILE.
+The preview has local onboarding, settings, recent alerts, usage by
+chat and helper, Codex reminders, forecasts and quiet-period checks.
+The self-contained per-user installer refuses replacement. The build
+generates a local Install with AI prompt pinned to its exact SHA-256.
+
+Cross-compiled on Apple silicon. Rust tests including the separate
+synthetic replay, Clippy, dependency checks, Python regressions and
+Mac beta checks passed. The cross-platform .NET tests ran against
+the native Rust executable and synthetic profiles. They exercise
+both providers, privacy, idle gaps, cooldowns and limit thresholds.
+Windows UI, sign-in, SmartScreen and both assistant installation
+flows still require native validation. Claude quota connection, Away
+Mode and direct chat links remain Mac features. No publication.
+
+## Windows Claude limits, Away Mode and chat handoff
+
+Added an opt-in Claude status line, separate reminder levels, shared
+Rust forecasts, an observation-only Away Mode report and validated
+chat destinations in the Windows dashboard, banners and history.
+Fixed camel-case watcher idle flags and preserved available quota
+when local Claude history cannot be read. Rebuilt the private x64
+installer and its matching prompt. No push or release.
+
+The synthetic .NET checks used the native Rust engine for both
+providers and exercised malformed settings, quota resets, forecasts,
+separate reminder gates, shadow-only watching, helper grouping,
+sleep gaps and chat argument validation. Rust tests, synthetic replay,
+Clippy, Python regressions and package checks passed. Cross-compilation
+does not verify Windows idle APIs, real status pipes, protocol
+registration, desktop handoffs or SmartScreen. No user connection
+was enabled and no provider settings were changed.
+
+## Private Windows acceptance
+
+Used an isolated source snapshot and a standard Windows Server 2025
+runner. The workflow in windows/tests/private-ci.yml runs only in the
+private QA repository. It uploads no installer, cache or telemetry.
+The Python watcher test now handles Windows pipes with a bounded read.
+
+Windows UI Automation reproduced a menu that closed when dismissing
+an alert. The menu now responds to application deactivation and returns
+focus from an active banner before it closes. Desktop checks passed for
+cancel, fresh install, hashes, onboarding, sign-in registration and
+removal, Away Mode preference, Codex five-hour and Claude weekly
+warnings, history, Claude status input and disconnect, preview dismissal,
+Quit, watcher shutdown, refusal to overwrite and Start shortcut relaunch.
+The test uses a temporary provider profile and synthetic inputs.
+
+The Windows MSVC rebuild and the local LLVM cross-build have separate
+digests. The desktop run covers the former. Windows 11 SmartScreen on a
+download, live assistant installation and chat handoffs, real sleep and
+sign-in cycles, tray overflow and multiple displays still need validation.
+
+## Windows 11 x64 public beta
+
+Use a separate Windows prerelease tag and preserve the Mac beta.
+The release workflow retains the tested MSVC setup, SHA-256 and matching
+AI instructions for one day in private CI. Compare the binary digest
+with the build log and generated prompt before distribution. No local
+profiles, sessions or signing credentials are needed.

@@ -10,3 +10,5 @@ __pycache__/
 *.pem
 *.profraw
 *.profdata
+/windows/**/bin/
+/windows/**/obj/

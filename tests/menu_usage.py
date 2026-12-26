@@ -69,4 +69,8 @@ with tempfile.TemporaryDirectory() as tmp:
     write(projects / (uid+".jsonl"), [])
     empty = menu(["--claude", "--quota-input", "--recent"])
     assert empty["comparison"] == quota and not empty["chats"]
+    (base / "projects").rename(base / "history-disabled")
+    only_limits = menu(["--claude", "--quota-input"])
+    assert only_limits["partial"] and not only_limits["chats"]
+    assert only_limits["windows"][0]["reading"]["used"] == 27
 print("Codex and Claude interval, helper, privacy and no-activity cases passed")

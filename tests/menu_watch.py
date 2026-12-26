@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
-import select
+from concurrent.futures import ThreadPoolExecutor, TimeoutError
 import subprocess
 import sys
 import tempfile
@@ -16,8 +16,13 @@ def stamp(at):
 
 
 def read(process):
-    assert select.select([process.stdout], [], [], 12)[0], "watcher stalled"
-    line = process.stdout.readline()
+    # Windows select() accepts sockets only. Kill a stalled child before joining.
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        try:
+            line = worker.submit(process.stdout.readline).result(timeout=12)
+        except TimeoutError:
+            process.kill()
+            raise AssertionError("watcher stalled") from None
     assert b"private" not in line
     return json.loads(line)
 

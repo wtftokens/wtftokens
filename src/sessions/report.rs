@@ -53,7 +53,7 @@ pub struct Thread {
     pub partial: bool,
 }
 
-#[derive(Serialize)]
+#[derive(Default, Serialize)]
 pub struct History {
     pub day_utc: Option<String>,
     pub days: BTreeMap<String, Tokens>,

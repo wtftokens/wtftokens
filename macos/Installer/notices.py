@@ -2,14 +2,16 @@
 import json
 from pathlib import Path
 import subprocess
+import sys
 
 metadata = subprocess.check_output([
     "cargo", "metadata", "--format-version", "1", "--locked", "--offline",
-    "--filter-platform", "aarch64-apple-darwin"
+    "--filter-platform", sys.argv[1] if len(sys.argv) > 1 else "aarch64-apple-darwin"
 ])
-for package in sorted(json.loads(metadata)["packages"], key=lambda p: p["name"]):
+packages = json.loads(metadata)["packages"]
+for package in sorted(packages, key=lambda p: p["name"]):
     folder = Path(package["manifest_path"]).parent
-    licenses = sorted(f for f in folder.glob("LICENSE*") if f.is_file())
+    licenses = sorted(f for f in folder.iterdir() if f.name.lower().startswith("license") and f.is_file())
     if not licenses:
         raise RuntimeError("No license files for " + package["name"])
     print(package["name"], package["version"], package["license"])

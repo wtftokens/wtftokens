@@ -356,3 +356,38 @@ retained beyond the popover. The CLI and status line never start it.
 The release ZIP is signed locally and versioned independently of the
 Git branch. The local verifier uses CryptoKit with only the public
 key. Tests use a synthetic application and never the production key.
+
+## Windows tray beta
+
+The Windows x64 client uses .NET 10 WPF for native layout and keyboard
+controls, plus the framework's WinForms NotifyIcon for Explorer integration.
+The Windows ICO packages the Mac W artwork at five sizes. No web runtime,
+Rust GUI dependencies or alternate accounting pipeline are introduced.
+The self-contained installer stages a per-user folder, refuses replacement
+and checks the installed engine against its embedded resource on startup.
+Optional sign-in, a Start shortcut, preferences and the opt-in Claude
+connection use per-user storage. The Windows client has no network client.
+
+A short-lived menu process reads the selected local calendar interval
+on the visible page. An opt-in menu-watch child supplies both providers'
+smart signals and Codex limits. Titles are optional. Only validated UUIDs can select a chat on a user click. The five most recent notices and alert cooldowns live in
+memory. The Windows quiet-period detector requires fresh samples, a
+five-point drop in 15 minutes and a further minute without local work.
+A missing heartbeat, reset or activity breaks the comparison. Claude uses a separate detector and numeric readings from its
+optional status line. See [Windows build and checks](../windows/README.md).
+
+The installed Windows app handles --claude-line before WPF startup and
+the single-instance check. Connect edits only the statusLine setting
+in the user config, rejecting custom commands, linked settings files
+and malformed input. A file lock serializes writers. The helper keeps
+one numeric sample per window per 15-minute bucket within a week.
+The Rust menu receives these on standard input with --quota-input.
+Valid limits remain available if chat history is missing, marked partial.
+
+GetLastInputInfo supplies idle duration. The same Rust watcher sends
+--away observations independently of alert settings. Provider and
+thread labels are scoped to one process. Gaps interrupt the report.
+Only the latest nonempty report survives in memory for up to a day.
+There is no session control. The Open chat action builds a fixed
+Codex URI or invokes the native Claude CLI with separate --desktop
+and --resume arguments. Provider data cannot supply a command or path.
