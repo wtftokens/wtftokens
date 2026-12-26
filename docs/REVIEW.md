@@ -19,3 +19,11 @@
 The Rust baseline was 72.35%. The final run captures watcher shutdown as well as more scenarios. Run tests/coverage.sh for line reports. Production-only Swift launch and updater paths are outside the preview denominator. Prioritize OS callbacks, login registration, alert edge cases and fault injection. Linux and Windows CI remain unverified locally.
 
 Synthetic CLI benchmark during concurrent work measured 435.7 ms on the first run and 143.8 ms warm median. Two warm runs exceeded 150 ms. Repeat under isolated conditions before claiming the target. Watcher latency was 513 ms median and 736 ms p95. Idle watcher CPU was 0.133% with 6.33 MiB RSS. Idle terminal CPU was 0.391% with 4.48 MiB RSS. These measurements exclude the Mac UI.
+
+## Release preparation
+
+The source history has been reviewed separately from the distributable
+artifacts. The original Beta 8 installer predates the inline update message.
+Build fresh artifacts with an incremented build number before publishing.
+Keep private keys and local build directories out of release assets.
+See [the release guide](UPDATES.md) for signing and upgrade checks.
