@@ -15,7 +15,9 @@ the DMG. Keep regular updates separate.
 
 1. Run the [checks](GUIDE.md#verify), then [build the DMG](GUIDE.md#build-and-check-a-local-dmg).
    Run `python3 tests/beta.py` to check the candidate against its notes,
-   package versions and checksum. Keep the exact tested DMG and checksum.
+   package versions and checksum. Pin the tested DMG digest in both
+   README.md and INSTALL.md. Recheck the prompt after any rebuild.
+   Keep the exact tested DMG and checksum.
 2. Test on another supported Mac with normal download quarantine.
    Confirm the warning matches [Apple’s guidance](https://support.apple.com/en-us/102445).
    Stop on damage or malware warnings. Verify drag and drop, eject,
@@ -27,8 +29,9 @@ the DMG. Keep regular updates separate.
    `wtftokens-0.1.0-beta.9-arm64.dmg` and its `.dmg.sha256` file.
    Never include older feeds, signing tools or the whole build folder.
 4. Once public, verify the direct link while signed out. Compare the
-   downloaded checksum, then put that same link at the top of the README
-   and replace the private beta instructions. Test the hosted installer.
+   downloaded checksum and the tagged INSTALL.md. Remove the prelaunch
+   notice, leave Install with AI first and link the DMG in the manual
+   section. Test both assistants against the hosted files on a clean Mac.
 
 ## Regular releases with signed updates
 

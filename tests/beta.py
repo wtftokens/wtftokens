@@ -27,3 +27,13 @@ assert (app / "Resources/Licenses.txt").stat().st_size > 0
 digest = hashlib.sha256(dmg.read_bytes()).hexdigest()
 assert Path(str(dmg) + ".sha256").read_text() == f"{digest}  {dmg.name}\n"
 print(f"Beta {version} links, version, notices and DMG checksum passed")
+
+# A rebuild changes the DMG digest even when its version stays the same.
+readme = (root / "README.md").read_text()
+guide = (root / "INSTALL.md").read_text()
+prompt, = re.findall(r"```text\n(.*?)\n```", readme.split("## See how it works")[0], re.S)
+assert f"https://github.com/wtftokens/wtftokens/blob/v{version}/INSTALL.md" in prompt
+assert link in guide and f"(build **{info['CFBundleVersion']}**)" in guide
+for text in (prompt, guide):
+    assert re.findall(r"\b[0-9a-f]{64}\b", text) == [digest]
+print("AI prompt and installation guide pinned to this DMG")

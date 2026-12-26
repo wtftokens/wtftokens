@@ -7,13 +7,35 @@
 </p>
 
 <p align="center">
-  <a href="#install-on-your-mac">Install on your Mac</a> ·
+  <a href="#install-with-ai"><strong>Install with AI</strong></a> ·
+  <a href="#install-on-your-mac">Install manually</a> ·
   <a href="#catch-a-spike-while-you-work">Alerts</a> ·
   <a href="#away-mode">Away Mode</a> ·
   <a href="#will-your-allowance-last">Forecasts</a> ·
   <a href="#find-your-busiest-chat">Chat history</a> ·
   <a href="PRIVACY.md">Privacy</a>
 </p>
+
+## Install with AI
+
+**Apple M-series Mac · macOS 14 or newer · Free beta**<br>
+Open **Claude Code** or **Codex** on your Mac. Copy the whole box below into a new chat. The assistant needs access to local files.
+
+**Before launch:** The public download isn’t live yet. Invited testers can attach [INSTALL.md](INSTALL.md) and tell the assistant where they saved the official Beta 9 DMG on their Mac. Otherwise, wait for the release.
+
+```text
+Install wtftokens Beta 9 on this Mac. Follow the attached INSTALL.md or
+https://github.com/wtftokens/wtftokens/blob/v0.1.0-beta.9/INSTALL.md
+Use only the official Mac installer. Verify its SHA-256 before opening it:
+2ed6c5c11925c05e71bfdda6ba319ca460c161ac4f25cc0f07536ec81343758c
+Stop if anything is missing, fails verification, or is already installed.
+Keep Mac security and my settings intact. Let me handle any prompts.
+Explain what you did and where to click next in simple terms.
+```
+
+**If your Mac blocks the app**, [see the first-launch screenshots](docs/FIRST-LAUNCH.md). Apple hasn’t notarized this beta. Never share your password in chat. [See what the assistant will do](INSTALL.md) or [install without AI](#install-on-your-mac).
+
+## See how it works
 
 ![22-second tour. A banner flags a busy chat. Away Mode reports repeated failures. The weekly forecast warns of an early limit, and the usage report shows which chat to check.](docs/images/tour.gif)
 

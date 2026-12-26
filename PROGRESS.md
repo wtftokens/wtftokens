@@ -107,3 +107,16 @@ settings screenshots and uses the existing synthetic welcome and menu
 images. Checked the local offline preview, links, staged README patch and
 candidate checksum. The installer and system settings are unchanged.
 The guide is unpublished and has not been tested by an outside user.
+
+## Install with AI · local rehearsal
+
+Made the AI prompt the first README install option. The beta check now
+compares both the prompt and guide against the exact installer hash.
+Claude Code and Codex each produced action plans for ten synthetic cases
+with the same prompt and attached guide. Both stopped on missing or
+invalid inputs and avoided unsafe actions. A controlled local driver
+replayed each fresh-install plan with the real DMG and a temporary
+Applications folder. Signature, quarantine and no-replace checks passed.
+The test simulated launch. Neither assistant installed to a live folder.
+Real hosted downloads, agent permissions and interactive first launch
+still need a clean Mac after publication. No remote changes.
