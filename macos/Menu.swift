@@ -361,7 +361,8 @@ struct Panel: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Image(systemName: "chart.bar.fill").font(.system(size: 13, weight: .bold))
+                Image(nsImage: Brand.menuIcon()).renderingMode(.template).resizable()
+                    .frame(width: 18, height: 16).accessibilityHidden(true)
                     .foregroundStyle(Ink.inverse).frame(width: 26, height: 26)
                     .background(Ink.text.gradient, in: RoundedRectangle(cornerRadius: 8))
                 Text("wtftokens").font(.system(size: 16, weight: .bold, design: .rounded))
@@ -447,7 +448,7 @@ struct Panel: View {
     func applicationDidFinishLaunching(_ notification: Notification) {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         let button = item.button!
-        button.image = NSImage(systemSymbolName: "chart.bar.fill", accessibilityDescription: "wtftokens")
+        button.image = Brand.menuIcon()
         button.toolTip = "wtftokens · Codex usage"
         button.target = self
         button.action = #selector(toggle)

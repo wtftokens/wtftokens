@@ -188,3 +188,11 @@ launchd. Run the preview with --verify-monitor. This test uses a unique
 temporary label and empty session folder. It checks both categories,
 each category alone and full shutdown. Never use a real session folder
 as the test directory.
+
+## Native icon artwork
+
+The menu bar template and the app icon share a Core Graphics path in
+macos/Brand.swift. The status item uses a single alpha mask. The Swift
+artwork tool draws ten app icon representations with simplified shading
+at small sizes. The build packages them with iconutil before signing.
+The light and dark comparison is generated at target/brand-preview.png.

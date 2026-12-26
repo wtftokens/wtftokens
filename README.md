@@ -173,7 +173,7 @@ volume signal and does not imply waste or a billing amount.
 
 ## Mac menu bar
 
-Open wtftokens.app and click the three-bar chart near the clock. The weekly
+Open wtftokens.app and click the W with a dot near the clock. The weekly
 card shows the last recorded allowance and its timestamp. Choose Today,
 Yesterday or All time for detailed local usage. Expand a chat to separate
 main chat work, helpers and reused input. Projects can have multiple chats.
