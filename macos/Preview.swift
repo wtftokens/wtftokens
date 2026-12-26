@@ -3,6 +3,36 @@ import SwiftUI
 
 @main @MainActor struct Preview {
     static func main() throws {
+        if CommandLine.arguments.contains("--verify-history") {
+            let now = Date()
+            var history = AlertHistory()
+            let burst = ChatBurst(tokens: 75000, id: "12345678-1234-4321-8123-000000000001", title: "Trip planner", helper: true)
+            let a = BarNotice.chat(.codex, burst: burst, sustained: false)
+            let b = BarNotice.chat(.claude, burst: burst, sustained: false)
+            var preview = a
+            preview.preview = true
+            precondition(!history.record(preview, at: now))
+            for n in [a, b, a] { precondition(history.record(n, at: now)) }
+            precondition(history.entries.count == 2 && history.unread == 2)
+            history.markRead()
+            precondition(history.unread == 0)
+            history.toggleMute(a, at: now)
+            precondition(!history.record(a, at: now) && history.record(b, at: now))
+            history.hideNames()
+            precondition(history.entries.allSatisfy { $0.notice.title != "Trip planner" && $0.notice.destination == a.destination })
+            for _ in 0..<6 {
+                let quota = BarNotice(provider: .codex, title: "Weekly", detail: "10% left")
+                precondition(history.record(quota, at: now))
+            }
+            precondition(history.entries.count == 5)
+            history.clear()
+            precondition(history.entries.isEmpty && history.isMuted(a, at: now))
+            precondition(history.record(a, at: now.addingTimeInterval(1800)))
+            history.prune(now.addingTimeInterval(88200))
+            precondition(history.entries.isEmpty)
+            print("History, deduplication, privacy, mute, read state, cap and expiry passed")
+            return
+        }
         if CommandLine.arguments.contains("--verify-links") {
             let data = Data(#"{"windows":[],"codex":[{"id":"12345678-1234-4321-8123-000000000001","tokens":71000,"title":"Trip planner","helper":true}],"claude":null}"#.utf8)
             let frame = try JSONDecoder().decode(BarFrame.self, from: data)
@@ -97,6 +127,20 @@ import SwiftUI
             chats: [.init(project: "Garden planner", started: t-3770, work: 73000, reused: 740000, helpers: 21500, active: true, retries: 1, peak: 65000, peak_at: t-124, helper_peak: false),
                     .init(project: "Summer trip", started: t-9100, work: 27000, reused: 100000, helpers: 0, active: false, retries: 0, peak: 10000, peak_at: t-8100, helper_peak: false)],
             alerts: [], active: 1, partial: true)
+        let usage = CommandLine.arguments.contains("--usage")
+        if usage {
+            model.explaining = true
+            if model.provider == .codex {
+                model.snapshot?.comparison = [.init(minutes: 10080, used: 19, reset: t+320000, at: t-1848), .init(minutes: 10080, used: 27, reset: t+320000, at: t-48)]
+            }
+        }
+        if CommandLine.arguments.contains("--history") {
+            model.inbox = true
+            let monitor = BarMonitor.shared
+            let burst = ChatBurst(tokens: 72000, id: "12345678-1234-4321-8123-000000000001", title: "Plan a weekend in Kyoto", helper: false)
+            monitor.enqueue(.chat(.claude, burst: burst, sustained: false))
+            monitor.enqueue(BarNotice(provider: .codex, title: "Weekly · 10% left", detail: "Resets Friday at 9:00 AM · View allowance"))
+        }
         let welcome = CommandLine.arguments.contains("--welcome")
         let missing = CommandLine.arguments.contains("--missing")
         if CommandLine.arguments.contains("--bar") { BarMonitor.shared.preview(model.provider) }
@@ -107,7 +151,7 @@ import SwiftUI
         view.layoutSubtreeIfNeeded()
         let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
         view.cacheDisplay(in: view.bounds, to: bitmap)
-        let name = model.feedback ? "feedback" : model.provider == .claude ? "claude" : welcome ? (missing ? "waiting" : "welcome") : model.settings ? "settings" : model.reviewing ? "review" : "menu-preview"
+        let name = model.inbox ? "history" : usage ? (model.provider == .claude ? "claude-usage" : "usage") : model.feedback ? "feedback" : model.provider == .claude ? "claude" : welcome ? (missing ? "waiting" : "welcome") : model.settings ? "settings" : model.reviewing ? "review" : "menu-preview"
         let suffix = dark ? "-dark" : ""
         let path = "target/\(name)\(suffix).png"
         try bitmap.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: path))

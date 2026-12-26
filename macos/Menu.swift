@@ -3,12 +3,13 @@ import ServiceManagement
 import SwiftUI
 
 enum Period: String, CaseIterable {
-    case today = "Today", yesterday = "Yesterday", all = "All time"
+    case recent = "Recent", today = "Today", yesterday = "Yesterday", all = "All time"
 
     func bounds(at now: Date, calendar: Calendar = .current) -> (Int, Int) {
         let start = calendar.startOfDay(for: now)
         let prior = calendar.date(byAdding: .day, value: -1, to: start)!
         switch self {
+        case .recent: return (Int(now.timeIntervalSince1970) - 3599, Int(now.timeIntervalSince1970) + 1)
         case .today: return (Int(start.timeIntervalSince1970), Int(now.timeIntervalSince1970) + 1)
         case .yesterday: return (Int(prior.timeIntervalSince1970), Int(start.timeIntervalSince1970))
         case .all: return (0, Int(now.timeIntervalSince1970) + 1)
@@ -29,8 +30,10 @@ struct Snapshot: Decodable {
     struct Forecast: Decodable {
         let daily_budget, daily_rate, runs_out: Double?
     }
+    var comparison: [Window.Reading]? = nil
     let forecast: Forecast?
     struct Chat: Decodable {
+        var destination: String? = nil
         var title: String? = nil
         let project: String?
         let started: TimeInterval
@@ -70,6 +73,8 @@ func readSnapshot(_ period: Period, provider: Provider) throws -> Snapshot {
     let process = Process()
     process.executableURL = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("engine")
     process.arguments = ["menu", String(from), String(to)] + (UserDefaults.standard.bool(forKey: "hideTitles") ? [] : ["--titles"])
+    process.arguments?.append("--chat-links")
+    if period == .recent { process.arguments?.append("--recent") }
     if provider == .claude {
         process.arguments?.append("--claude")
         if let file = ClaudeQuota.live.input() {
@@ -89,6 +94,14 @@ func readSnapshot(_ period: Period, provider: Provider) throws -> Snapshot {
 
 @MainActor final class Model: ObservableObject {
     @Published var provider = Provider.initial
+    @Published var inbox = false
+    @Published var explaining = false {
+        didSet {
+            guard explaining != oldValue else { return }
+            if explaining { reviewing = false }
+            period = explaining ? .recent : .today
+        }
+    }
     @Published var feedback = false
     @Published var settings = false
     @Published var focusedAlert: BarNotice?
@@ -115,7 +128,7 @@ func readSnapshot(_ period: Period, provider: Provider) throws -> Snapshot {
     }
 }
 
-private func compact(_ count: Int) -> String {
+func compact(_ count: Int) -> String {
     count.formatted(.number.notation(.compactName).precision(.significantDigits(1...3)).locale(Locale(identifier: "en_US")))
 }
 private func moment(_ seconds: TimeInterval) -> String {
@@ -180,6 +193,9 @@ struct Allowance: View {
 struct ChatRow: View {
     let chat: Snapshot.Chat
     let total: Int
+    let provider: Provider
+    @State private var linkFailed = false
+    @State private var opening = false
     @State private var expanded = false
 
     var body: some View {
@@ -203,6 +219,11 @@ struct ChatRow: View {
                     }
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain)
+            GeometryReader { g in
+                Capsule().fill(Ink.text.opacity(0.08)).overlay(alignment: .leading) {
+                    Capsule().fill(Ink.text.gradient).frame(width: g.size.width * CGFloat(chat.work) / CGFloat(max(1, total)))
+                }
+            }.frame(height: 4)
             if expanded {
                 VStack(spacing: 5) {
                     if chat.title != nil, let project = chat.project { LabeledContent("Project", value: project) }
@@ -210,47 +231,22 @@ struct ChatRow: View {
                     LabeledContent("Helpers", value: chat.helpers.formatted())
                     Divider()
                     LabeledContent("Reused text, counted separately", value: chat.reused.formatted())
+                    if let id = chat.destination {
+                        Divider()
+                        Button {
+                            opening = true
+                            Task {
+                                linkFailed = !(await ChatLink.open(provider, id: id))
+                                opening = false
+                            }
+                        } label: {
+                            Label(opening ? "Opening…" : "Open chat", systemImage: "arrow.up.right")
+                        }.disabled(opening)
+                        if linkFailed { Text("Couldn’t open the chat. Check its original app or terminal.").font(.caption) }
+                    }
                 }.font(.callout).padding(10).background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 9))
             }
         }.padding(.vertical, 4)
-    }
-}
-
-struct Usage: View {
-    let data: Snapshot
-    var body: some View {
-        LazyVStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(compact(data.work)).font(.system(size: 26, weight: .semibold, design: .rounded))
-                Text("fresh tokens").foregroundStyle(Ink.muted)
-            }
-            if data.work > 0 {
-                GeometryReader { g in
-                    HStack(spacing: 0) {
-                        Rectangle().fill(Ink.text.gradient).frame(width: g.size.width * CGFloat(data.work - data.helpers) / CGFloat(data.work))
-                        Ink.helper
-                    }.clipShape(Capsule())
-                }.frame(height: 9)
-                HStack {
-                    Circle().fill(Ink.text).frame(width: 8)
-                    Text("Main chats " + compact(data.work - data.helpers))
-                    Spacer()
-                    Circle().fill(Ink.helper).frame(width: 8)
-                    Text("Helpers " + compact(data.helpers))
-                }.frame(height: 14).font(.callout)
-            }
-            Text(data.chats.isEmpty ? "No detailed usage for this period. Try another date." :
-                "Fresh tokens cover new input and replies. Your chats also reused \(compact(data.reused)) tokens. Chat percentages show each share of fresh tokens.")
-                .font(.callout).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
-            ForEach(Array(data.chats.enumerated()), id: \.offset) { _, chat in
-                Divider()
-                ChatRow(chat: chat, total: data.work)
-            }
-            if data.partial {
-                Label("Some records lack usable details. Totals may be incomplete.", systemImage: "info.circle")
-                    .font(.caption).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
-            }
-        }
     }
 }
 
@@ -384,6 +380,17 @@ struct Breakdown: View {
                     } else {
                         Allowance(snapshot: data, claude: model.provider == .claude)
                     }
+                    Button { model.explaining = true } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "chart.bar.fill")
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Where did my usage go?").fontWeight(.semibold)
+                                Text("Recent changes and chat breakdown").font(.caption).foregroundStyle(Ink.muted)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right").foregroundStyle(Ink.muted)
+                        }.insetSurface()
+                    }.buttonStyle(.plain)
                     Button { model.reviewing = true } label: {
                         HStack {
                             Image(systemName: data.alerts.isEmpty ? "magnifyingglass" : "exclamationmark.triangle.fill")
@@ -394,13 +401,10 @@ struct Breakdown: View {
                             Image(systemName: "chevron.right").foregroundStyle(Ink.muted)
                         }.insetSurface()
                     }.buttonStyle(.plain)
-                    Text("Where your tokens went").font(.headline)
                 }
-                ChoiceBar(options: Period.allCases, selection: $model.period) { $0.rawValue }.disabled(model.busy)
                 if model.reviewing {
+                    ChoiceBar(options: [Period.today, .yesterday, .all], selection: $model.period) { $0.rawValue }.disabled(model.busy)
                     Review(provider: model.provider, data: data)
-                } else {
-                    Usage(data: data).id(model.period)
                 }
             }.padding(.horizontal, 18).padding(.bottom, 16)
         }
@@ -412,21 +416,29 @@ struct Panel: View {
     @ObservedObject var model: Model
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 Image(nsImage: Brand.menuIcon()).renderingMode(.template).resizable()
                     .frame(width: 18, height: 16).accessibilityHidden(true)
                     .foregroundStyle(Ink.inverse).frame(width: 26, height: 26)
                     .background(Ink.text.gradient, in: RoundedRectangle(cornerRadius: 8))
                 Text("wtftokens").font(.system(size: 16, weight: .bold, design: .rounded))
                 Spacer()
-                if !model.settings && !model.feedback && model.provider == .codex, let data = model.snapshot {
+                if !model.settings && !model.feedback && !model.inbox && !model.explaining && model.provider == .codex, let data = model.snapshot {
                     Text(data.active == 0 ? "Idle" : "\(data.active) active")
-                        .font(.callout).foregroundStyle(Ink.muted)
+                        .font(.caption).foregroundStyle(Ink.muted).lineLimit(1).minimumScaleFactor(0.8)
                 }
-                if !model.feedback {
+                if model.inbox {
+                    Button("Done") { model.inbox = false }.buttonStyle(.plain).fontWeight(.semibold)
+                } else if !model.feedback {
+                if !model.settings {
+                    Button { model.inbox = true } label: {
+                        Image(systemName: monitor.history.unread > 0 ? "bell.badge.fill" : "bell")
+                            .frame(width: 23, height: 24)
+                    }.buttonStyle(.plain).accessibilityLabel("Recent alerts").help("Recent alerts")
+                }
                 Button { model.settings.toggle() } label: {
                     if model.settings { Text("Done").fontWeight(.medium) }
-                    else { Label("Settings", systemImage: "gearshape").font(.callout.weight(.medium))
+                    else { Label("Settings", systemImage: "gearshape").font(.callout.weight(.medium)).fixedSize()
                         .padding(.horizontal, 9).padding(.vertical, 5)
                         .background(Ink.text.opacity(0.075), in: Capsule()) }
                 }.buttonStyle(.plain).accessibilityLabel(model.settings ? "Done" : "Settings")
@@ -435,16 +447,20 @@ struct Panel: View {
                         .buttonStyle(.plain).disabled(model.busy).help("Refresh usage").accessibilityLabel("Refresh usage")
                 }
                 }
-            }.padding(.horizontal, 18).padding(.vertical, 14)
-            if let notice = monitor.current {
+            }.padding(.horizontal, 16).padding(.vertical, 14)
+            if let notice = monitor.current, !model.inbox {
                 AlertBar(notice: notice, open: { monitor.open?(notice) }, dismiss: { monitor.dismiss() })
                     .padding(.horizontal, 14).padding(.bottom, 10)
             }
-            if !model.settings && !model.feedback {
+            if !model.settings && !model.feedback && !model.inbox {
                 ChoiceBar(options: Provider.allCases, selection: Binding(get: { model.provider }, set: { model.reviewing = false; model.provider = $0 })) { $0.rawValue }
                     .padding(.horizontal, 18).padding(.bottom, 12)
             }
-            if model.feedback { Feedback(model: model) } else if model.settings { SettingsPanel(model: model) } else if let data = model.snapshot {
+            if model.inbox { HistoryPanel(model: model) }
+            else if model.feedback { Feedback(model: model) }
+            else if model.settings { SettingsPanel(model: model) }
+            else if model.explaining { UsageView(model: model) }
+            else if let data = model.snapshot {
                 Breakdown(model: model, data: data).id(model.reviewing)
             } else {
                 Spacer()
@@ -461,7 +477,7 @@ struct Panel: View {
             HStack {
                 Label("On this Mac", systemImage: "lock.fill").foregroundStyle(Ink.muted)
                 Spacer()
-                if !model.feedback {
+                if !model.feedback && !model.inbox {
                     Button("Beta feedback") { NSApp.activate(); model.feedback = true }
                         .buttonStyle(.plain).fontWeight(.medium)
                 }
@@ -567,6 +583,10 @@ struct Panel: View {
         popover.behavior = .transient
         popover.delegate = self
         popover.contentViewController = NSHostingController(rootView: Panel(model: model))
+        monitor.badge = { [weak button] count in
+            button?.image = Brand.menuIcon(unread: count > 0)
+            button?.toolTip = count > 0 ? "wtftokens · Unread alerts" : "wtftokens · Codex and Claude Code"
+        }
         monitor.present = { [weak self] notice in
             guard let self else { return }
             if notice?.preview == true && self.popover.isShown {
@@ -579,7 +599,8 @@ struct Panel: View {
         }
         monitor.open = { [weak self] notice in
             guard let self else { return }
-            self.monitor.dismiss()
+            if !self.model.inbox { self.monitor.dismiss() }
+            self.model.inbox = false
             if notice.preview {
                 self.model.settings = true
                 if !self.popover.isShown { self.toggle() }
@@ -592,6 +613,7 @@ struct Panel: View {
                     if self.popover.isShown { return }
                 }
                 self.model.settings = false
+                self.model.explaining = false
                 self.model.feedback = false
                 self.model.provider = notice.provider
                 if notice.review { self.model.period = .today }
@@ -628,7 +650,7 @@ struct Panel: View {
         }
         timer = Timer.scheduledTimer(timeInterval: 30, target: self, selector: #selector(refresh), userInfo: nil, repeats: true)
     }
-    @objc func refresh() { if !model.settings && !model.feedback { model.refresh() } }
+    @objc func refresh() { if !model.settings && !model.feedback && !model.inbox { model.refresh() } }
     func applicationDidResignActive(_ notification: Notification) {
         if popover.isShown { popover.performClose(nil) }
     }
@@ -638,6 +660,8 @@ struct Panel: View {
         timer?.invalidate()
         timer = nil
         model.snapshot = nil
+        model.inbox = false
+        model.explaining = false
         model.reviewing = false
         model.settings = false
         model.feedback = false

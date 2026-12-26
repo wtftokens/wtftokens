@@ -2,7 +2,8 @@ import SwiftUI
 
 struct BarNotice {
     let provider: Provider
-    let title, detail: String
+    var title: String
+    let detail: String
     var review = false
     var preview = false
 
@@ -76,6 +77,12 @@ struct LimitGate {
     @Published private(set) var options = AlertOptions()
     @Published private(set) var failure: String?
     @Published private(set) var current: BarNotice?
+    @Published var history = AlertHistory() {
+        didSet { if history.unread != oldValue.unread { badge?(history.unread) } }
+    }
+    var viewingHistory = false
+    var badge: ((Int) -> Void)?
+    private var expiry: Timer?
     var present: ((BarNotice?) -> Void)?
     var open: ((BarNotice) -> Void)?
     private var process: Process?
@@ -84,6 +91,9 @@ struct LimitGate {
     private let gate = LimitGate(defaults: .standard)
 
     func start() {
+        expiry = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.history.prune(Date()) }
+        }
         do { try run(Monitor.migrate()) }
         catch { failure = "Couldn’t start W alerts. Check Login Items and retry in Settings." }
     }
@@ -105,6 +115,7 @@ struct LimitGate {
     }
 
     func namesChanged() {
+        history.hideNames()
         guard options.bursts else { dismiss(); return }
         do { try run(options, restart: true) }
         catch { failure = "Alerts paused. Retry in Settings." }
@@ -157,14 +168,26 @@ struct LimitGate {
             let rows = provider == .claude ? limits : frame.windows.map(\.reading)
             for row in rows {
                 if let notice = gate.notice(row, provider: provider, options: options, now: now) {
-                    queue.append(notice)
+                    enqueue(notice)
                 }
             }
             for burst in (provider == .claude ? frame.claude : frame.codex) ?? [] {
-                queue.append(.chat(provider, burst: burst, sustained: options.sustained))
+                enqueue(.chat(provider, burst: burst, sustained: options.sustained))
             }
         }
         if current == nil { advance() }
+    }
+
+    func enqueue(_ notice: BarNotice) {
+        if history.record(notice, at: Date(), seen: viewingHistory) {
+            queue.append(notice)
+        }
+    }
+
+    func toggleMute(_ notice: BarNotice) {
+        history.toggleMute(notice, at: Date())
+        queue.removeAll { history.isMuted($0, at: Date()) }
+        if let current, history.isMuted(current, at: Date()) { dismiss() }
     }
 
     func preview(_ provider: Provider) {

@@ -32,12 +32,13 @@ enum Brand {
         return p.copy(using: &t)!
     }
 
-    static func menuIcon() -> NSImage {
-        let image = NSImage(size: NSSize(width: 20, height: 18), flipped: true) { _ in
+    static func menuIcon(unread: Bool = false) -> NSImage {
+        let image = NSImage(size: NSSize(width: unread ? 28 : 20, height: 18), flipped: true) { _ in
             let c = NSGraphicsContext.current!.cgContext
             c.addPath(mark(in: CGRect(x: 0, y: 1.5, width: 20, height: 15)))
             c.setFillColor(CGColor(gray: 0, alpha: 1))
             c.fillPath()
+            if unread { c.fillEllipse(in: CGRect(x: 23, y: 6.5, width: 5, height: 5)) }
             return true
         }
         image.isTemplate = true
