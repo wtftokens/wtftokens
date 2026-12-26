@@ -9,8 +9,10 @@ checkouts and uncommitted changes alone.
 ## Maintainer checklist
 
 1. Confirm ownership of [wtftokens/wtftokens](https://github.com/wtftokens/wtftokens)
-   and protect the release account. Until a public latest release serves
-   the feed, a user-initiated check will fail. A branch push alone
+   and protect the release account. A manual check first requests the feed headers. A missing feed
+   (HTTP 404) shows the installed version and an availability note in
+   Settings. If this persists after launch, check the release asset name
+   and visibility. Connection failures show a retry message. A branch push alone
    never makes an installable update.
 2. Review the release diff and CI results. Increment the numeric
    CFBundleVersion above every published build. Keep the human version

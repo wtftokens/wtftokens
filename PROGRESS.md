@@ -38,3 +38,4 @@
 - Beta 6 · W banner emphasis
 - Away Mode, private Beta 7
 - Beta 8 — review and signed manual updates
+- Beta 8 local update message

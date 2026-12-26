@@ -39,6 +39,7 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup component add llvm-tools-preview
+      - run: swiftc -D PREVIEW macos/Updates.swift tests/FeedStatus.swift -o feed-test && ./feed-test
       - run: bash tests/coverage.sh
       - run: bash macos/build.sh
       - run: |

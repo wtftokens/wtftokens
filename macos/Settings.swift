@@ -156,11 +156,7 @@ struct SettingsPanel: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                HStack {
-                    Text("Settings").font(.title2.bold())
-                    Spacer()
-                    UpdateButton()
-                }
+                SettingsHeader()
                 VStack(alignment: .leading, spacing: 10) {
                     setting("Open the menu at login", isOn: Binding(get: { login == .enabled }, set: { on in
                         loginError = false
