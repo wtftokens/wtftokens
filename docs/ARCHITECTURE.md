@@ -320,3 +320,24 @@ reset drift over 60 seconds, limit warning or restart. Only warn with
 a reading at most 120 seconds old. Cool down for one hour per provider.
 This detects a lack of matching evidence. It cannot identify activity
 on another device or translate tokens into subscription percentages.
+
+## Away Mode shadow observations
+
+The single watcher accepts an optional --away floor independent of
+alert opt-ins. It reuses reconstruction and profiles for both providers.
+Every poll reports process-local thread and root labels, last response
+time, rolling fresh work, an optional diagnostic and, when allowed, the
+root title for a candidate. Alert cooldowns never supply the evidence.
+Skip unresolved roots, partial records and stale work. Terminal Codex
+turns are ineligible for intervention. Claude uses response volume and
+does not supply the Codex command retry signal.
+
+Swift requests elapsed time since any HID input via CGEventSource on
+a utility task. After 600 seconds without input, accept only responses
+from the observed away interval. Require the same diagnostic on the
+same thread on distinct responses at least 30 seconds apart with no
+observed break. Merge findings by provider and root. The peak measure
+is a trailing five-minute count, which may include earlier work.
+Missing timers or gaps above 20 seconds break continuity. Return on
+input and keep the last nonempty report in memory for up to a day.
+No control path from the state machine to a provider exists.

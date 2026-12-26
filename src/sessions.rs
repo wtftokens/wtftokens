@@ -320,6 +320,8 @@ pub struct Session {
     #[serde(skip)]
     pub sustained_work: u64,
     #[serde(skip)]
+    pub response_at: Option<i64>,
+    #[serde(skip)]
     pub high_usage: bool,
     pub partial: bool,
 }
@@ -488,6 +490,7 @@ impl Index {
                 trace.responses.recent_work(now)
             };
             rows.push(Session {
+                response_at: work.map(|w| w.2),
                 recent_work: work.map(|w| w.0),
                 sustained_work: work.map_or(0, |w| w.1),
                 high_usage: false,

@@ -45,6 +45,8 @@ enum Command {
     MenuWatch {
         #[arg(long, requires = "tokens")]
         smart: bool,
+        #[arg(long, value_parser=clap::value_parser!(u64).range(1..))]
+        away: Option<u64>,
         #[arg(long)]
         chat_links: bool,
         #[arg(long, requires = "chat_links")]
@@ -232,6 +234,7 @@ fn main() -> io::Result<()> {
         .ok_or_else(|| io::Error::other("set --sessions to a local session directory"))?;
     if let Some(Command::MenuWatch {
         smart,
+        away,
         chat_links,
         titles,
         codex_limits,
@@ -250,7 +253,7 @@ fn main() -> io::Result<()> {
             sustained,
             tokens,
             chat_links.then_some(titles),
-            smart,
+            menu_watch::Modes { smart, away },
         );
     }
     if use_claude {

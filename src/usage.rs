@@ -90,7 +90,7 @@ impl Responses {
         }
     }
 
-    pub fn recent_work(&self, now: i64) -> Option<(u64, u64)> {
+    pub fn recent_work(&self, now: i64) -> Option<(u64, u64, i64)> {
         let end = now.saturating_mul(1000).saturating_add(999);
         let start = end.saturating_sub(WINDOW_MS);
         if self.overflow || self.barrier.is_some_and(|t| t > start) {
@@ -124,7 +124,7 @@ impl Responses {
         } else {
             0
         };
-        Some((total, sustained))
+        Some((total, sustained, last / 1000))
     }
 
     pub fn evaluate(&self, turn: u64, start: i64, now_ms: i64) -> Option<Evidence> {
@@ -228,8 +228,8 @@ fn sustained_work_requires_span_and_discounts_the_largest_reply() {
             },
         );
     }
-    assert_eq!(data.recent_work(80), Some((50500, 0)));
-    assert_eq!(data.recent_work(121), Some((51000, 1000)));
+    assert_eq!(data.recent_work(80), Some((50500, 0, 80)));
+    assert_eq!(data.recent_work(121), Some((51000, 1000, 121)));
     data.insert(
         4,
         Sample {
@@ -241,6 +241,6 @@ fn sustained_work_requires_span_and_discounts_the_largest_reply() {
             output: 0,
         },
     );
-    assert_eq!(data.recent_work(135), Some((78000, 28000)));
+    assert_eq!(data.recent_work(135), Some((78000, 28000, 135)));
     assert_eq!(data.recent_work(196), None);
 }

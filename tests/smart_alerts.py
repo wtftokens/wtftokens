@@ -46,6 +46,7 @@ with tempfile.TemporaryDirectory() as root:
             line = proc.stdout.readline()
             assert b"private" not in line
             frame = json.loads(line)
+            assert "away" not in frame
             activity = frame["activity"]
             for key, base in [("codex", 30000), ("claude", 80000)]:
                 assert activity[key]["periods"] == 24 and activity[key]["median"] == base, activity
@@ -55,6 +56,22 @@ with tempfile.TemporaryDirectory() as root:
             assert frame["codex"][0]["tokens"] == 150000
         finally:
             proc.terminate()
+    with subprocess.Popen([sys.argv[1], "menu-watch", "--away", "50000"], stdout=subprocess.PIPE,
+                          env=dict(os.environ, CODEX_HOME=root, CLAUDE_CONFIG_DIR=root)) as proc:
+        try:
+            for _ in range(2):
+                line = proc.stdout.readline()
+                assert b"private" not in line
+                frame = json.loads(line)
+                assert frame["codex"] is None and frame["claude"] is None and not frame["windows"]
+                for provider in ["codex", "claude"]:
+                    rows = frame["away"][provider]
+                    assert len(rows) == 2
+                    assert all(row["at"] == now and row["title"] is None and "id" not in row for row in rows)
+                    assert [row["reason"] for row in rows if row["reason"]] == (["unusual"] if provider == "codex" else [])
+        finally:
+            proc.terminate()
+print("Independent shadow observations across both providers passed")
 print("Separate profiles, single-response suppression and sustained spike passed")
 
 with tempfile.TemporaryDirectory() as root:
