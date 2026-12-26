@@ -32,6 +32,8 @@ import SwiftUI
             return
         }
         _ = NSApplication.shared
+        let dark = CommandLine.arguments.contains("--dark")
+        NSApp.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         let model = Model()
         let t = Date().timeIntervalSince1970
         model.settings = CommandLine.arguments.contains("--settings")
@@ -41,11 +43,15 @@ import SwiftUI
                     .init(project: "Summer trip", started: t-9100, work: 27000, reused: 100000, helpers: 0, active: false, retries: 0, peak: 10000, peak_at: t-8100, helper_peak: false)],
             alerts: [], active: 1, partial: true)
         let view = NSHostingView(rootView: Panel(model: model))
+        view.appearance = NSApp.appearance
         view.frame.size = view.fittingSize
         view.layoutSubtreeIfNeeded()
         let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
         view.cacheDisplay(in: view.bounds, to: bitmap)
-        try bitmap.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: model.settings ? "target/settings.png" : model.reviewing ? "target/review.png" : "target/menu-preview.png"))
+        let name = model.settings ? "settings" : model.reviewing ? "review" : "menu-preview"
+        let suffix = dark ? "-dark" : ""
+        let path = "target/\(name)\(suffix).png"
+        try bitmap.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: path))
     }
 }
 #endif

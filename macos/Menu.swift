@@ -102,8 +102,6 @@ func readSnapshot(_ period: Period) throws -> Snapshot {
     }
 }
 
-private let teal = Color(red: 0.03, green: 0.63, blue: 0.56)
-private let violet = Color(red: 0.54, green: 0.46, blue: 0.95)
 private func compact(_ count: Int) -> String {
     count.formatted(.number.notation(.compactName).precision(.significantDigits(1...3)).locale(Locale(identifier: "en_US")))
 }
@@ -117,22 +115,22 @@ struct Allowance: View {
         let week = snapshot.windows.first { $0.reading.minutes == 10080 && !$0.expired }?.reading
         VStack(alignment: .leading, spacing: 11) {
             HStack {
-                Text("Weekly allowance").fontWeight(.medium)
+                Text("WEEKLY ALLOWANCE").font(.system(size: 10, weight: .semibold)).tracking(1.3)
                 Spacer()
-                Image(systemName: "calendar.badge.clock").foregroundStyle(.mint)
+                if let week, week.used >= 90 { Label("Low", systemImage: "exclamationmark.triangle.fill").font(.caption.bold()) }
             }
             if let week {
                 let remaining = min(100, max(0, 100 - week.used))
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
                     Text(remaining.formatted(.number.precision(.fractionLength(0...1))) + "%")
-                        .font(.system(size: 34, weight: .semibold, design: .rounded))
+                        .font(.system(size: 40, weight: .semibold, design: .rounded))
                     Text("left").foregroundStyle(.white.opacity(0.8))
                     Spacer()
                     Text("Resets " + moment(week.reset)).font(.caption)
                 }
                 GeometryReader { g in
                     Capsule().fill(.white.opacity(0.16)).overlay(alignment: .leading) {
-                        Capsule().fill(remaining <= 10 ? Color.orange : Color.mint)
+                        Capsule().fill(Ink.silver)
                             .frame(width: g.size.width * remaining / 100)
                     }
                 }.frame(height: 6)
@@ -143,9 +141,7 @@ struct Allowance: View {
             }
         }
         .foregroundStyle(.white).padding(16)
-        .background(LinearGradient(colors: [Color(red: 0.08, green: 0.14, blue: 0.22),
-            Color(red: 0.06, green: 0.26, blue: 0.28)], startPoint: .topLeading, endPoint: .bottomTrailing),
-                    in: RoundedRectangle(cornerRadius: 16))
+        .background(AllowanceSurface())
     }
 }
 
@@ -159,18 +155,18 @@ struct ChatRow: View {
             Button { expanded.toggle() } label: {
                 HStack(spacing: 10) {
                     Image(systemName: expanded ? "chevron.down" : "chevron.right")
-                        .font(.caption.bold()).foregroundStyle(.secondary).frame(width: 10)
+                        .font(.caption.bold()).foregroundStyle(Ink.muted).frame(width: 10)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(chat.title ?? chat.project ?? "Codex chat").fontWeight(.medium).lineLimit(expanded ? nil : 2).fixedSize(horizontal: false, vertical: true)
                         Text("Started " + moment(chat.started) + (chat.active ? " · Active now" : ""))
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(Ink.muted)
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 3) {
                         Text(compact(chat.work)).fontWeight(.semibold).monospacedDigit()
                         if total > 0 {
                             Text((Double(chat.work) / Double(total)).formatted(.percent.precision(.fractionLength(0))))
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(.caption).foregroundStyle(Ink.muted)
                         }
                     }
                 }.contentShape(Rectangle())
@@ -194,33 +190,33 @@ struct Usage: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 Text(compact(data.work)).font(.system(size: 26, weight: .semibold, design: .rounded))
-                Text("fresh tokens").foregroundStyle(.secondary)
+                Text("fresh tokens").foregroundStyle(Ink.muted)
             }
             if data.work > 0 {
                 GeometryReader { g in
                     HStack(spacing: 0) {
-                        teal.frame(width: g.size.width * CGFloat(data.work - data.helpers) / CGFloat(data.work))
-                        violet
+                        Rectangle().fill(Ink.text.gradient).frame(width: g.size.width * CGFloat(data.work - data.helpers) / CGFloat(data.work))
+                        Ink.helper
                     }.clipShape(Capsule())
                 }.frame(height: 9)
                 HStack {
-                    Circle().fill(teal).frame(width: 8)
+                    Circle().fill(Ink.text).frame(width: 8)
                     Text("Main chats " + compact(data.work - data.helpers))
                     Spacer()
-                    Circle().fill(violet).frame(width: 8)
+                    Circle().fill(Ink.helper).frame(width: 8)
                     Text("Helpers " + compact(data.helpers))
                 }.frame(height: 14).font(.callout)
             }
             Text(data.chats.isEmpty ? "No detailed usage for this period. Try another date." :
                 "Fresh tokens cover new input and replies. Codex also reused \(compact(data.reused)) tokens. Chat percentages show each share of fresh tokens.")
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(.callout).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
             ForEach(Array(data.chats.enumerated()), id: \.offset) { _, chat in
                 Divider()
                 ChatRow(chat: chat, total: data.work)
             }
             if data.partial {
                 Label("Some records lack usable details. Totals may be incomplete.", systemImage: "info.circle")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(.caption).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -235,7 +231,7 @@ struct Advice: View {
             Text((alert.helper ? "Helper · " : "") + "Chat started " + moment(alert.started)).font(.caption)
             Text(alert.advice).fixedSize(horizontal: false, vertical: true)
         }.frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12).background(Color.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+            .foregroundStyle(.white).padding(12).background(Ink.graphite, in: RoundedRectangle(cornerRadius: 12))
     }
 }
 
@@ -250,8 +246,8 @@ struct Pace: View {
             } else if let forecast {
                 if let rate = forecast.daily_rate {
                     if let end = forecast.runs_out {
-                        Text("At this pace, you may run out around " + moment(end) + ".")
-                            .foregroundStyle(.yellow)
+                        Label("At this pace, you may run out around " + moment(end) + ".", systemImage: "exclamationmark.triangle.fill")
+                            .fontWeight(.semibold)
                     } else {
                         Text("At this pace, you should make it to reset.")
                     }
@@ -310,12 +306,12 @@ struct Review: View {
                             Text(compact(chat.peak) + " tokens").monospacedDigit().fontWeight(.semibold)
                         }
                         Text((chat.helper_peak ? "Helper" : "Main chat") + " · Peak ended " + moment(chat.peak_at))
-                        Text("Chat started " + moment(chat.started)).font(.caption).foregroundStyle(.secondary)
-                    }.padding(12).background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+                        Text("Chat started " + moment(chat.started)).font(.caption).foregroundStyle(Ink.muted)
+                    }.insetSurface()
                 }
             }
             if data.partial {
-                Text("Some activity is missing from the records.").font(.caption).foregroundStyle(.secondary)
+                Text("Some activity is missing from the records.").font(.caption).foregroundStyle(Ink.muted)
             }
         }.fixedSize(horizontal: false, vertical: true)
     }
@@ -330,7 +326,7 @@ struct Breakdown: View {
                 if model.reviewing {
                     Button { model.reviewing = false } label: {
                         Label("Overview", systemImage: "chevron.left")
-                    }.buttonStyle(.plain).foregroundStyle(.secondary)
+                    }.buttonStyle(.plain).foregroundStyle(Ink.muted)
                     Text("What’s wasting my tokens?").font(.title3.bold())
                     ForEach(Array(data.alerts.enumerated()), id: \.offset) { _, alert in
                         Advice(alert: alert)
@@ -340,18 +336,16 @@ struct Breakdown: View {
                     Button { model.reviewing = true } label: {
                         HStack {
                             Image(systemName: data.alerts.isEmpty ? "magnifyingglass" : "exclamationmark.triangle.fill")
-                                .foregroundStyle(data.alerts.isEmpty ? teal : Color.orange)
+                                .foregroundStyle(Ink.text)
                             Text("What’s wasting my tokens?").fontWeight(.medium)
                             Spacer()
-                            if !data.alerts.isEmpty { Text("Check now").font(.caption.bold()) }
-                            Image(systemName: "chevron.right").foregroundStyle(.secondary)
-                        }.padding(12).background(teal.opacity(0.09), in: RoundedRectangle(cornerRadius: 12))
+                            if !data.alerts.isEmpty { Text("Check now").font(.caption.bold()).foregroundStyle(Ink.inverse).padding(5).background(Ink.text, in: Capsule()) }
+                            Image(systemName: "chevron.right").foregroundStyle(Ink.muted)
+                        }.insetSurface()
                     }.buttonStyle(.plain)
                     Text("Where your tokens went").font(.headline)
                 }
-                Picker("Period", selection: $model.period) {
-                    ForEach(Period.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }.labelsHidden().pickerStyle(.segmented).disabled(model.busy)
+                PeriodControl(period: $model.period).disabled(model.busy)
                 if model.reviewing {
                     Review(data: data)
                 } else {
@@ -367,19 +361,25 @@ struct Panel: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Image(systemName: "chart.bar.fill").foregroundStyle(teal)
+                Image(systemName: "chart.bar.fill").font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(Ink.inverse).frame(width: 26, height: 26)
+                    .background(Ink.text.gradient, in: RoundedRectangle(cornerRadius: 8))
                 Text("wtftokens").font(.system(size: 16, weight: .bold, design: .rounded))
                 Spacer()
                 if !model.settings, let data = model.snapshot {
-                    Text(data.active == 0 ? "No active sessions" : "\(data.active) active now")
-                        .font(.callout).foregroundStyle(.secondary)
+                    Text(data.active == 0 ? "Idle" : "\(data.active) active")
+                        .font(.callout).foregroundStyle(Ink.muted)
                 }
                 Button { model.settings.toggle() } label: {
                     if model.settings { Text("Done").fontWeight(.medium) }
-                    else { Image(systemName: "gearshape") }
+                    else { Label("Settings", systemImage: "gearshape").font(.callout.weight(.medium))
+                        .padding(.horizontal, 9).padding(.vertical, 5)
+                        .background(Ink.text.opacity(0.075), in: Capsule()) }
                 }.buttonStyle(.plain).accessibilityLabel(model.settings ? "Done" : "Settings")
-                if !model.settings { Button { model.refresh() } label: { Image(systemName: "arrow.clockwise") }
-                    .buttonStyle(.plain).disabled(model.busy).help("Refresh usage").accessibilityLabel("Refresh usage") }
+                if !model.settings {
+                    Button { model.refresh() } label: { Image(systemName: "arrow.clockwise") }
+                        .buttonStyle(.plain).disabled(model.busy).help("Refresh usage").accessibilityLabel("Refresh usage")
+                }
             }.padding(.horizontal, 18).padding(.vertical, 14)
             if model.settings { SettingsPanel(model: model) } else if let data = model.snapshot {
                 Breakdown(model: model, data: data).id(model.reviewing)
@@ -387,7 +387,7 @@ struct Panel: View {
                 Spacer()
                 if model.failed {
                     Label("Couldn't read Codex usage", systemImage: "folder.badge.questionmark").font(.headline)
-                    Text("Open Codex and start a chat, then refresh.").foregroundStyle(.secondary).padding(8)
+                    Text("Open Codex and start a chat, then refresh.").foregroundStyle(Ink.muted).padding(8)
                     Button("Try again") { model.refresh() }
                 } else {
                     ProgressView("Reading local usage…")
@@ -396,13 +396,16 @@ struct Panel: View {
             }
             Divider()
             HStack {
-                Label("Codex · On this Mac", systemImage: "lock.fill").foregroundStyle(.secondary)
+                Label("Codex · On this Mac", systemImage: "lock.fill").foregroundStyle(Ink.muted)
                 Spacer()
                 Button("Quit menu") { NSApp.terminate(nil) }.buttonStyle(.plain)
                     .help("The separate background monitor will keep running if installed.")
             }.font(.callout).padding(.horizontal, 18).padding(.vertical, 11)
-        }.frame(width: 374, height: 572)
-        .background(Color(nsColor: .windowBackgroundColor))
+        }.frame(width: 374, height: 612)
+        .background(Ink.page)
+        .foregroundStyle(Ink.text)
+        .tint(Ink.text)
+        .grayscale(1)
         .onChange(of: model.period) { _, _ in model.snapshot = nil; model.refresh() }
     }
 }

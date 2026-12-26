@@ -153,6 +153,14 @@ struct SettingsPanel: View {
             Text(title)
             Spacer()
             Toggle(title, isOn: isOn).labelsHidden()
+                .accessibilityLabel(title)
+                .overlay(alignment: .leading) {
+                    if isOn.wrappedValue {
+                        Image(systemName: "checkmark").font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(.white).padding(.leading, 5)
+                            .allowsHitTesting(false).accessibilityHidden(true)
+                    }
+                }
         }
     }
 
@@ -160,42 +168,45 @@ struct SettingsPanel: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 Text("Settings").font(.title2.bold())
-                setting("Open the menu at login", isOn: Binding(get: { login == .enabled }, set: { on in
-                    loginError = false
-                    do {
-                        if on { try SMAppService.mainApp.register() }
-                        else { try SMAppService.mainApp.unregister() }
-                    } catch { loginError = true }
-                    login = SMAppService.mainApp.status
-                }))
-                if login == .requiresApproval || loginError {
-                    Button("Review Login Items in System Settings") { SMAppService.openSystemSettingsLoginItems() }
-                }
-                setting("Show Codex chat names", isOn: Binding(get: { !hideTitles }, set: { show in
-                    hideTitles = !show
-                    model.snapshot = nil
-                    model.refresh()
-                })).disabled(model.busy)
-                Text("Names stay on this Mac and never appear in alerts.").font(.caption).foregroundStyle(.secondary)
-                Divider()
+                VStack(alignment: .leading, spacing: 10) {
+                    setting("Open the menu at login", isOn: Binding(get: { login == .enabled }, set: { on in
+                        loginError = false
+                        do {
+                            if on { try SMAppService.mainApp.register() }
+                            else { try SMAppService.mainApp.unregister() }
+                        } catch { loginError = true }
+                        login = SMAppService.mainApp.status
+                    }))
+                    if login == .requiresApproval || loginError {
+                        Button("Review Login Items in System Settings") { SMAppService.openSystemSettingsLoginItems() }
+                    }
+                    setting("Show Codex chat names", isOn: Binding(get: { !hideTitles }, set: { show in
+                        hideTitles = !show
+                        model.snapshot = nil
+                        model.refresh()
+                    })).disabled(model.busy)
+                    Text("Names stay on this Mac and never appear in alerts.").font(.caption).foregroundStyle(Ink.muted)
+                }.insetSurface()
                 HStack {
                     Text("Notifications").font(.headline)
                     Spacer()
-                    Text(loaded ? "Enabled" : "Off").font(.callout).foregroundStyle(.secondary)
+                    Text(loaded ? "Enabled" : "Off").font(.caption.bold()).foregroundStyle(Ink.inverse).padding(.horizontal, 9).padding(.vertical, 4).background(Ink.text.gradient, in: Capsule())
                 }
-                Text("When enabled, alerts start at login and keep working after you quit the menu.").font(.callout).foregroundStyle(.secondary)
-                setting("Low allowance or rapid use", isOn: $options.allowance)
-                if options.allowance {
-                    Picker("Warn me at", selection: $options.remaining) {
-                        ForEach([10, 20, 30], id: \.self) { Text("\($0)% left").tag($0) }
+                Text("When enabled, alerts start at login and keep working after you quit the menu.").font(.callout).foregroundStyle(Ink.muted)
+                VStack(alignment: .leading, spacing: 10) {
+                    setting("Low allowance or rapid use", isOn: $options.allowance)
+                    if options.allowance {
+                        Picker("Warn me at", selection: $options.remaining) {
+                            ForEach([10, 20, 30], id: \.self) { Text("\($0)% left").tag($0) }
+                        }
                     }
-                }
-                setting("One chat or helper gets busy", isOn: $options.bursts)
-                if options.bursts {
-                    Picker("In five minutes", selection: $options.tokens) {
-                        ForEach([25000, 50000, 100000], id: \.self) { Text("\($0 / 1000)K fresh tokens").tag($0) }
+                    setting("One chat or helper gets busy", isOn: $options.bursts)
+                    if options.bursts {
+                        Picker("In five minutes", selection: $options.tokens) {
+                            ForEach([25000, 50000, 100000], id: \.self) { Text("\($0 / 1000)K fresh tokens").tag($0) }
+                        }
                     }
-                }
+                }.insetSurface()
                 HStack {
                     Button("Save alerts") { apply() }.buttonStyle(.borderedProminent)
                         .disabled(working || (options == saved && loaded == options.enabled))
@@ -212,7 +223,7 @@ struct SettingsPanel: View {
                 Button("Mac notification settings ↗") {
                     NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!)
                 }.buttonStyle(.link)
-            }.toggleStyle(.switch).padding(.horizontal, 18).padding(.vertical, 8)
+            }.toggleStyle(.switch).tint(Ink.gray(0.06, 0.32)).padding(.horizontal, 18).padding(.vertical, 8)
         }
         .onAppear {
             #if PREVIEW

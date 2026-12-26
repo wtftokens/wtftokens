@@ -24,3 +24,4 @@
 - Weekly forecasts and retrospective review
 - Named chats and alert categories
 - Native preferences
+- Monochrome Mac interface
