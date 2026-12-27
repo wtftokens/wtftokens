@@ -354,3 +354,7 @@ upgrade and actual SmartScreen or Gatekeeper decisions remain untested.
   ad hoc signing and Windows is unsigned. No automatic update feed change.
   Budget estimates depend on local readings and exclude ambiguous intervals.
   Provider permissions and a subsequent event are required for delivery.
+
+Linux CI timed out when Tab coincided with a resize. The terminal smoke
+test now waits for the compact tree before switching views. Five consecutive
+local runs passed. This test-only change leaves both installers unchanged.

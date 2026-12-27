@@ -73,6 +73,9 @@ def check(root, interrupt):
                     assert b"retry loop?" not in recovered
                 resize(slave, 40, 12)
                 os.kill(process.pid, signal.SIGWINCH)
+                # Wait for the compact layout before sending input. A resize
+                # signal and a simultaneous keypress can race on Linux.
+                until(master, b"wtftokens   Session tree")
                 os.write(master, b"\t")
                 frame = until(master, b"Tab activity")
                 assert b"Last activity" in frame and b"#" not in frame
