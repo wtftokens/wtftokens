@@ -18,7 +18,7 @@ struct ClaudeQuota {
 
     // Refuse symlinks, FIFOs and devices before reading. Bound reads even
     // when another process appends after the descriptor was opened.
-    private func regular(_ url: URL, limit: Int) throws -> FileHandle? {
+    func regular(_ url: URL, limit: Int) throws -> FileHandle? {
         let fd = open(url.path, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW)
         if fd < 0 && errno == ENOENT { return nil }
         guard fd >= 0 else { throw CocoaError(.fileReadUnknown) }
@@ -29,7 +29,7 @@ struct ClaudeQuota {
         return file
     }
 
-    private func config() throws -> (Data?, [String: Any]) {
+    func config() throws -> (Data?, [String: Any]) {
         let limit = 1_048_576
         guard let file = try regular(settings, limit: limit) else { return (nil, [:]) }
         guard let bytes = try file.read(upToCount: limit + 1), bytes.count <= limit else {
@@ -50,7 +50,7 @@ struct ClaudeQuota {
         return state(object)
     }
 
-    private func locked<T>(_ body: () throws -> T) throws -> T {
+    func locked<T>(_ body: () throws -> T) throws -> T {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
         let fd = open(folder.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
@@ -124,9 +124,14 @@ struct ClaudeQuota {
                let bytes = try file.read(upToCount: 131072) {
                 rows = (try? decoder.decode([Sample].self, from: bytes)) ?? []
             }
+            // Keep both sides of a weekly rise, including within one forecast bucket.
+            let weekly = rows.filter { $0.minutes == 10080 && $0.at / 900 == now / 900 && $0.at < now }.suffix(2)
             rows.removeAll { old in
                 !old.valid(now) || fresh.contains { new in
-                    new.minutes == old.minutes && (old.at/900 == now/900 || abs(old.reset-new.reset) > 60)
+                    guard new.minutes == old.minutes else { return false }
+                    if old.at == now || abs(old.reset - new.reset) > 60 { return true }
+                    if old.minutes == 300 { return old.at / 900 == now / 900 }
+                    return weekly.count == 2 && weekly.last?.at == old.at && weekly.first?.used == old.used && old.used == new.used
                 }
             }
             rows.append(contentsOf: fresh)
@@ -139,13 +144,17 @@ struct ClaudeQuota {
         }.joined(separator: " · ")
     }
 
-    func run() {
+    static func inputData() -> Data? {
         var data = Data()
         let stdin = FileHandle.standardInput
         while data.count <= 1048576, let chunk = try? stdin.read(upToCount: 16384), !chunk.isEmpty {
             data.append(chunk)
         }
-        guard data.count <= 1048576,
+        return data.count <= 1048576 ? data : nil
+    }
+
+    func run() {
+        guard let data = Self.inputData(),
               let text = try? capture(data, now: Int64(Date().timeIntervalSince1970)), !text.isEmpty else { return }
         print(text)
     }

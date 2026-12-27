@@ -40,6 +40,18 @@ sealed partial class Tray : Application
     static void Main(string[] args)
     {
         // Run before the tray mutex and WPF startup. No diagnostics on this private pipe.
+        if (args is ["--budget-reminder", "codex" or "claude"])
+        {
+            try
+            {
+                if (!Install.Installed || !Console.IsInputRedirected || !Console.IsOutputRedirected) return;
+                var data = Reminders.Local(args[1] == "claude", Install.Exe)
+                    .Respond(Console.OpenStandardInput(), DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+                if (data.Length > 0) Console.OpenStandardOutput().Write(data);
+            }
+            catch (Exception) { /* Always leave tool execution and permissions unchanged. */ }
+            return;
+        }
         if (args is ["--claude-line"])
         {
             try
@@ -102,8 +114,9 @@ sealed partial class Tray : Application
         };
         // Moving focus to our own alert is still interaction with the app.
         Deactivated += (_, _) => { if (!welcome && panel.IsVisible) HideMenu(); };
-        refresh.Tick += (_, _) => { if (!loading && page == 0 && !welcome && panel.IsVisible) Load(); };
+        refresh.Tick += (_, _) => Tick();
         duration.Tick += (_, _) => NextBanner();
+        RestorePlans();
         Monitor();
         if (!background || welcome) Open(0);
     }
@@ -163,7 +176,7 @@ sealed partial class Tray : Application
         request = null;
         dashboard = new();
         panel.Hide();
-        refresh.Stop();
+        if (!HasBudgets) refresh.Stop();
         body.Children.Clear();
     }
 
@@ -181,7 +194,7 @@ sealed partial class Tray : Application
         }
         dashboard = next ?? new();
         page = welcome ? 2 : view;
-        refresh.Stop();
+        if (HasBudgets) refresh.Start(); else refresh.Stop();
         ((ScrollViewer)((Border)panel.Content).Child).ScrollToTop();
         if (page == 0) { Load(true); refresh.Start(); }
         else if (page == 1) History();
@@ -265,6 +278,7 @@ sealed partial class Tray : Application
         banner.Left = SystemParameters.WorkArea.Right - banner.Width;
         banner.Top = SystemParameters.WorkArea.Top;
         banner.Show();
+        if (n.Budget) System.Media.SystemSounds.Asterisk.Play();
         duration.Start();
     }
 

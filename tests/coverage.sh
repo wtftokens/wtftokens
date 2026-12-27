@@ -38,8 +38,11 @@ if [[ $(uname) == Darwin ]]; then
     export CODEX_HOME="$run/demo" CLAUDE_CONFIG_DIR="$run/demo"
     mkdir -p "$run/demo/sessions" "$run/demo/projects"
     swiftc -parse-as-library -D PREVIEW -module-cache-path "$PWD/target/swift-cache" -profile-generate -profile-coverage-mapping macos/*.swift -o "$run/menu"
+    ln -s "$bin" "$run/engine"
+    # The bridge launches both Swift and Rust with different LLVM profile formats.
+    LLVM_PROFILE_FILE="$run/bridge-%m-%p.profraw" python3 tests/menu_usage.py "$bin" "$run/menu"
     for test in away smart history links monitor quota first-run; do "$run/menu" --verify-$test; done
-    for screen in --settings --history --usage --weekly --away --alerts --welcome --feedback --claude --review; do "$run/menu" "$screen"; done
+    for screen in --budgets --settings --history --usage --weekly --away --alerts --welcome --feedback --claude --review; do "$run/menu" "$screen"; done
     xcrun llvm-profdata merge -sparse "$run"/swift*.profraw -o "$run/swift.profdata"
     for action in report show; do
         xcrun llvm-cov "$action" "$run/menu" -instr-profile="$run/swift.profdata" -ignore-filename-regex='Preview.swift' > "$run/swift-$action.txt"

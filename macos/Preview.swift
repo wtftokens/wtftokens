@@ -8,7 +8,149 @@ import SwiftUI
         return .chat(.codex, burst: burst, sustained: false)
     }
 
+    static func verifyReminders(_ quota: ClaudeQuota) throws {
+        let now = 1000000
+        let plan = ChatBudget(id: UUID().uuidString.lowercased(), start: 999999000, limit: 5, reset: now + 60, started: 0)
+        for provider in Provider.allCases {
+            let files = provider == .claude ? quota : ClaudeQuota(settings: quota.folder.appendingPathComponent("hooks.json"),
+                                                                  folder: quota.folder, executable: quota.executable)
+            let service = Reminders(source: provider, files: files)
+            func reply(_ event: String, _ id: String, at: Int = 1000000) throws -> Data? {
+                let input = try JSONSerialization.data(withJSONObject: ["session_id": id, "hook_event_name": event, "prompt": "private-value"])
+                return try service.respond(input, now: at)
+            }
+            try service.sync([plan], reached: plan)
+            precondition(!service.enabled)
+            try service.set(true)
+            precondition(service.enabled && quota.state == .connected)
+            for event in ["PostToolUse", "UserPromptSubmit"] {
+                let rapid = event == "PostToolUse"
+                try service.sync([plan], reached: plan, rapid: rapid)
+                try service.sync([plan])
+                let wrong = try reply(event, UUID().uuidString)
+                let unsupported = try reply("Stop", plan.id)
+                let output = try reply(event, plan.id)!
+                let result = try JSONSerialization.jsonObject(with: output) as! [String: [String: String]]
+                let repeated = try reply(event, plan.id)
+                precondition(wrong == nil && unsupported == nil && repeated == nil)
+                precondition(result.count == 1 && result["hookSpecificOutput"]?["hookEventName"] == event)
+                precondition(result["hookSpecificOutput"]?["additionalContext"]?.contains("5%") == true)
+                let advice = result["hookSpecificOutput"]!["additionalContext"]!
+                precondition(advice.contains("half this budget") == rapid)
+                precondition(advice.contains("avoid unnecessary retries") != rapid)
+                precondition(!String(decoding: output, as: UTF8.self).contains("private-value"))
+            }
+            try service.sync([plan], reached: plan)
+            let expired = try reply("PostToolUse", plan.id, at: plan.reset)
+            try service.sync([plan], reached: plan)
+            try service.sync([])
+            let removed = try reply("PostToolUse", plan.id)
+            try service.sync([plan], reached: plan)
+            try service.set(false)
+            let disabled = try reply("PostToolUse", plan.id)
+            precondition(expired == nil && removed == nil && disabled == nil && !service.enabled && quota.state == .connected)
+            if provider == .codex {
+                let custom = Data(#"{"hooks":{"Stop":[]}}"#.utf8)
+                try custom.write(to: files.settings)
+                precondition((try? service.set(true)) == nil && !service.enabled)
+                let after = try Data(contentsOf: files.settings)
+                precondition(after == custom)
+            }
+        }
+        print("Shadow default, one-time context, removal, expiry, opt-out and hook isolation passed")
+    }
+
     static func main() throws {
+        if CommandLine.arguments.contains("--verify-budgets") {
+            let id = "12345678-1234-4321-8123-000000000001"
+            let now = Int(Date().timeIntervalSince1970)
+            let suite = "local.wtftokens.check." + UUID().uuidString
+            let defaults = UserDefaults(suiteName: suite)!
+            defer { defaults.removePersistentDomain(forName: suite) }
+            let plan = ChatBudget(id: id, start: (now - 1340) * 1000, limit: 5, reset: now + 3600, started: 0)
+            for provider in Provider.allCases {
+                var gate = BudgetGate()
+                var options = AlertOptions()
+                options.bursts = true
+                options.claude = true
+                let hit = BudgetReading(used: 5, shared: 2, crossed: now * 1000, partial: true, ended: false, updated: now)
+                let overlap = BudgetReading(used: 4, shared: 5, crossed: nil, partial: false, ended: false, updated: now)
+                func send(_ reading: BudgetReading?, names: Bool = true) -> BarNotice? {
+                    gate.accept(plan, reading, provider: provider, title: "Test trip", options: options, names: names)
+                }
+                precondition(send(nil) == nil && send(overlap) == nil)
+                let key = BudgetGate.key(provider)
+                gate.save([plan, plan], for: provider, in: defaults)
+                var restored = BudgetGate()
+                precondition(restored.restore(provider, from: defaults, now: now) == [plan])
+                precondition(restored.pending(plan))
+                let notice = send(hit)!
+                gate.save([plan], for: provider, in: defaults)
+                precondition(restored.restore(provider, from: defaults, now: now) == [plan])
+                precondition(!restored.pending(plan))
+                precondition(restored.restore(provider, from: defaults, now: plan.reset).isEmpty)
+                precondition(defaults.object(forKey: key) == nil)
+                defaults.set(Data("bad".utf8), forKey: key)
+                precondition(restored.restore(provider, from: defaults, now: now).isEmpty)
+                gate.save([plan], for: provider, in: defaults)
+                precondition(notice.budget && notice.warning == "5% budget reached" && notice.destination == id)
+                precondition(notice.title == "Test trip" && send(hit) == nil)
+                var history = AlertHistory()
+                precondition(history.record(notice, at: Date()))
+                history.hideNames()
+                precondition(history.entries.first?.notice.title == "Chat budget")
+                history.toggleMute(notice, at: Date())
+                precondition(!history.record(notice, at: Date()))
+                gate.remove(plan)
+                precondition(send(hit, names: false)?.title == "Chat budget")
+                gate.remove(plan)
+                options.bursts = false
+                precondition(send(hit) == nil)
+                gate.remove(plan)
+                options.bursts = true
+                precondition(send(.init(used: 5, shared: 0, crossed: now * 1000, partial: false, ended: true, updated: now)) == nil)
+                precondition(gate.pending(plan))
+                gate.save([plan], for: provider, in: defaults)
+                var recovered = BudgetGate()
+                precondition(recovered.restore(provider, from: defaults, now: now) == [plan])
+                precondition(recovered.pending(plan))
+                precondition(send(hit) != nil && send(hit) == nil)
+                let result = try readSnapshot(.all, provider: provider, plans: [plan])
+                precondition(result.budgets?.count == 1)
+                if provider == .codex {
+                    precondition(result.budgets?[0]?.used == 8 && result.budgets?[0]?.crossed != nil)
+                } else {
+                    precondition(result.budgets?[0]?.updated == nil)
+                }
+            }
+            let restart = Model()
+            restart.restoreBudgets(from: defaults)
+            let changedWeek = Snapshot.Window(reading: .init(minutes: 10080, used: 0,
+                reset: Double(plan.reset + 3600), at: Double(now)), expired: false)
+            let stale = BudgetReading(used: 1, shared: 0, crossed: nil, partial: true, ended: true, updated: now)
+            for source in Provider.allCases {
+                restart.provider = source
+                for reading in [nil, stale] {
+                    let report = Snapshot(budgets: [reading], forecast: nil, windows: [changedWeek],
+                                          chats: [], alerts: [], active: 0, partial: true)
+                    restart.check(report, source, [plan])
+                    precondition(restart.plans == [plan])
+                }
+            }
+            restart.provider = .codex
+            precondition(restart.plans == [plan])
+            restart.removeBudget(id)
+            let update = Model()
+            update.restoreBudgets(from: defaults)
+            update.provider = .codex
+            precondition(update.plans.isEmpty)
+            update.provider = .claude
+            precondition(update.plans == [plan])
+            update.expireBudgets(at: plan.reset)
+            precondition(!update.hasBudgets && defaults.data(forKey: BudgetGate.key(.claude)) == nil)
+            print("Budget pipes, storage, deduplication, removal and expiry passed")
+            return
+        }
         if CommandLine.arguments.contains("--verify-away") {
             var options = AlertOptions()
             precondition(!options.awayEnabled && !options.enabled)
@@ -182,7 +324,12 @@ import SwiftUI
             let invalid = try q.capture(Data(#"{"rate_limits":{"five_hour":{"used_percentage":101,"resets_at":1001000},"seven_day":{"used_percentage":20,"resets_at":900000}}}"#.utf8), now: 1000002)
             precondition(invalid.isEmpty)
             let rows = try JSONSerialization.jsonObject(with: Data(contentsOf: q.history)) as! [[String: NSNumber]]
-            precondition(rows.count == 2 && rows.allSatisfy { Set($0.keys) == ["at","minutes","reset","used"] })
+            precondition(rows.count == 3 && rows.allSatisfy { Set($0.keys) == ["at","minutes","reset","used"] })
+            let rise = Data(#"{"rate_limits":{"seven_day":{"used_percentage":29,"resets_at":1200000}}}"#.utf8)
+            for at in 1000002...1000004 { _ = try q.capture(rise, now: Int64(at)) }
+            let readings = try JSONDecoder().decode([Snapshot.Window.Reading].self, from: Data(contentsOf: q.history))
+            precondition(readings.filter { $0.minutes == 10080 }.map { $0.at } == [1000000, 1000001, 1000002, 1000004])
+            try verifyReminders(q)
             try q.setConnected(false)
             let restored = try JSONSerialization.jsonObject(with: Data(contentsOf: q.settings)) as! [String: Bool]
             precondition(restored == ["other":true] && !FileManager.default.fileExists(atPath: q.history.path))
@@ -296,11 +443,15 @@ import SwiftUI
         let t = Date().timeIntervalSince1970
         model.settings = CommandLine.arguments.contains("--settings")
         model.reviewing = CommandLine.arguments.contains("--review")
+        let budgets = CommandLine.arguments.contains("--budgets")
         model.snapshot = Snapshot(forecast: .init(daily_budget: 19.7, daily_rate: 24, runs_out: t+262800), windows: CommandLine.arguments.contains("--connect") ? [] : [.init(reading: .init(minutes: 300, used: 61, reset: t+9000, at: t-48), expired: false), .init(reading: .init(minutes: 10080, used: 27, reset: t+320000, at: t-48), expired: false)],
-            chats: [.init(previous_work: weekly ? 53000 : nil, project: "Garden planner", started: t-3770, work: 73000, reused: 740000, helpers: 21500, active: true, retries: 1, peak: 65000, peak_at: t-124, helper_peak: false),
+            chats: [.init(previous_work: weekly ? 53000 : nil, destination: budgets ? "12345678-1234-4321-8123-000000000001" : nil, project: "Garden planner", started: t-3770, work: 73000, reused: 740000, helpers: 21500, active: true, retries: 1, peak: 65000, peak_at: t-124, helper_peak: false),
                     .init(previous_work: weekly ? 27000 : nil, project: "Summer trip", started: t-9100, work: 27000, reused: 100000, helpers: 0, active: false, retries: 0, peak: 10000, peak_at: t-8100, helper_peak: false)],
             alerts: [], active: 1, partial: !weekly)
-        let usage = weekly || CommandLine.arguments.contains("--usage")
+        if budgets, let data = model.snapshot {
+            model.previewBudget(data.chats[0])
+        }
+        let usage = weekly || budgets || CommandLine.arguments.contains("--usage")
         if usage {
             model.openUsage(weekly ? .week : .recent)
             if weekly {
@@ -338,7 +489,7 @@ import SwiftUI
         view.layoutSubtreeIfNeeded()
         let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
         view.cacheDisplay(in: view.bounds, to: bitmap)
-        let name = weekly ? "week-preview" : away ? "away-preview" : alerts ? "alert-pair" : model.inbox ? "history" : usage ? (model.provider == .claude ? "claude-usage" : "usage") : model.feedback ? "feedback" : model.provider == .claude ? "claude" : welcome ? (missing ? "waiting" : "welcome") : model.settings ? "settings" : model.reviewing ? "review" : "menu-preview"
+        let name = budgets ? "budgets" : weekly ? "week-preview" : away ? "away-preview" : alerts ? "alert-pair" : model.inbox ? "history" : usage ? (model.provider == .claude ? "claude-usage" : "usage") : model.feedback ? "feedback" : model.provider == .claude ? "claude" : welcome ? (missing ? "waiting" : "welcome") : model.settings ? "settings" : model.reviewing ? "review" : "menu-preview"
         let suffix = dark ? "-dark" : ""
         let path = "target/\(name)\(suffix).png"
         try bitmap.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: path))

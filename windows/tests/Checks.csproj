@@ -7,6 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Model.cs"/>
+    <Compile Include="../Reminders.cs"/>
     <Compile Include="../Dashboard.cs"/>
     <Compile Include="../QuietUsage.cs"/>
     <Compile Include="../Engine.cs"/>

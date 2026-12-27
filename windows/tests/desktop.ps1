@@ -19,12 +19,12 @@ New-Item -Type Directory "$env:CLAUDE_CONFIG_DIR\projects","$env:CODEX_HOME\sess
 $config = "$env:CLAUDE_CONFIG_DIR\settings.json"
 Set-Content $config '{"theme":"dark"}' -Encoding ASCII
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
-function Control($label, $enabled = $true) {
+function Control($label, $enabled = $true, $seconds = 18) {
     $byProcess = [System.Windows.Automation.PropertyCondition]::new(
         [System.Windows.Automation.AutomationElement]::ProcessIdProperty, [int]$proc.Id)
     $byName = [System.Windows.Automation.PropertyCondition]::new(
         [System.Windows.Automation.AutomationElement]::NameProperty, $label)
-    $deadline = [datetime]::UtcNow.AddSeconds(18)
+    $deadline = [datetime]::UtcNow.AddSeconds($seconds)
     do {
         if ($proc.HasExited) { throw "Process exited before $label with code $($proc.ExitCode)" }
         $windows = [System.Windows.Automation.AutomationElement]::RootElement.FindAll('Children', $byProcess)
@@ -91,7 +91,7 @@ function FindTray {
     throw 'Tray did not launch'
 }
 $proc = FindTray
-Toggle 'Alert me to unusual usage and low limits'
+Toggle 'Alert me to chat budgets, unusual usage and low limits'
 Toggle 'Show chat names in the menu and alerts'
 Toggle 'Away Mode'
 Toggle 'Open at sign-in'
@@ -216,4 +216,5 @@ Start-Process -FilePath $link
 $proc = FindTray
 Press 'Settings'
 QuitTray
+. (Join-Path $PSScriptRoot 'budget-desktop.ps1')
 Write-Host 'Installed desktop acceptance passed'

@@ -11,10 +11,12 @@ record Forecast(double? DailyBudget, double? DailyRate, long? RunsOut);
 record Chat(string? Title, string? Project, long Started, ulong Work, ulong Helpers, int Retries, bool Active, string? Destination = null, ulong? PreviousWork = null,
             ulong Peak = 0, long PeakAt = 0, bool HelperPeak = false);
 record Weekly(ulong Previous, ulong PreviousHelpers, string Headline, string Detail);
-record Report(Chat[] Chats, Limit[] Windows, Forecast? Forecast, bool Partial, int Active, Weekly? Weekly = null, Warning[]? Alerts = null);
+record ChatBudget(string Id, long Start, int Limit, long Reset, [property: System.Text.Json.Serialization.JsonIgnore] long Started);
+record BudgetReading(double Used, double Shared, long? Crossed, bool Partial, bool Ended, long? Updated, bool Rapid = false);
+record Report(Chat[] Chats, Limit[] Windows, Forecast? Forecast, bool Partial, int Active, Weekly? Weekly = null, Warning[]? Alerts = null, BudgetReading?[]? Budgets = null);
 record Spike(ulong Tokens, string? Reason, string? Title, bool Helper, string? Id = null);
 record Frame(Limit[] Windows, Spike[]? Codex, Spike[]? Claude, Activity? Activity = null, AwayFrame? Away = null);
-record Notice(bool Claude, string Headline, string Detail, DateTimeOffset At, string? Destination = null);
+record Notice(bool Claude, string Headline, string Detail, DateTimeOffset At, string? Destination = null, bool Budget = false);
 record Options(bool Names = false, bool Alerts = false, int Short = 10, int Weekly = 10,
     int ClaudeShort = 10, int ClaudeWeekly = 10, bool Away = false)
 {
@@ -48,6 +50,59 @@ static class Wire
 // Keep all private labels in process memory. The engine handles per-chat cooldowns.
 sealed class Alerts
 {
+    readonly HashSet<(bool, ChatBudget)> finished = new();
+
+    // Keep display metadata and alert state out of the engine's wire format.
+    sealed record Saved(string Id, long Start, int Limit, long Reset, long Started, bool Handled);
+
+    public byte[] EncodePlans(bool source, IEnumerable<ChatBudget> plans) =>
+        JsonSerializer.SerializeToUtf8Bytes(plans.Select(p => new Saved(p.Id, p.Start, p.Limit,
+            p.Reset, p.Started, finished.Contains((source, p)))));
+
+    public List<ChatBudget> RestorePlans(bool source, byte[] data, DateTimeOffset now)
+    {
+        finished.RemoveWhere(item => item.Item1 == source);
+        if (data.Length > 16384) return [];
+        Saved?[]? rows;
+        try { rows = JsonSerializer.Deserialize<Saved?[]>(data); }
+        catch (JsonException) { return []; }
+        if (rows == null || rows.Length > 32) return [];
+        var plans = new List<ChatBudget>();
+        var seen = new HashSet<string>();
+        long at = now.ToUnixTimeSeconds();
+        foreach (var row in rows)
+        {
+            if (row == null || ChatLink.Id(row.Id) is not string id ||
+                row.Start <= 0 || row.Start / 1000 > at || row.Reset <= at ||
+                row.Reset - row.Start / 1000 > 604860 || row.Limit is < 1 or > 100 ||
+                row.Started < 0 || row.Started > at || !seen.Add(id)) continue;
+            var plan = new ChatBudget(id, row.Start, row.Limit, row.Reset, row.Started);
+            plans.Add(plan);
+            if (row.Handled) finished.Add((source, plan));
+        }
+        return plans;
+    }
+
+    public void Remove(bool claude, ChatBudget plan) => finished.Remove((claude, plan));
+    public bool Pending(bool claude, ChatBudget plan, DateTimeOffset now) =>
+        plan.Reset > now.ToUnixTimeSeconds() && !finished.Contains((claude, plan));
+
+    public IEnumerable<Notice> Budgets(bool claude, ChatBudget[] plans, Report report, Options prefs, DateTimeOffset now)
+    {
+        if (report.Budgets is not { } values || values.Length != plans.Length) yield break;
+        foreach (var (plan, reading) in plans.Zip(values))
+        {
+            if (!Pending(claude, plan, now) || reading == null || reading.Ended) continue;
+            if (reading.Crossed is not long hit || hit < plan.Start || hit / 1000 >= plan.Reset ||
+                reading.Updated == null || reading.Used < plan.Limit || ChatLink.Id(plan.Id) is not string id) continue;
+            finished.Add((claude, plan));
+            if (!prefs.Alerts) continue;
+            var chat = prefs.Names ? report.Chats.FirstOrDefault(c => ChatLink.Id(c.Destination) == id) : null;
+            yield return Save(new(claude, $"{plan.Limit}% budget reached",
+                (Wire.Label(chat?.Title) ?? "Chat budget") + " · Estimate only · No pause", now, id, true));
+        }
+    }
+
     readonly QuietUsage[] quiet = [new(), new()];
     public void Gap() { foreach (var q in quiet) q.Clear(); }
     readonly Dictionary<(bool, int), long> resets = new();

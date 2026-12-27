@@ -24,18 +24,18 @@ sealed class ClaudeQuota(string config, string folder, string executable)
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "wtftokens"), exe);
     }
 
-    string Command()
+    internal string Command(string args = "--claude-line")
     {
         var path = executable.Replace('\\', '/');
         if (!Path.IsPathFullyQualified(executable) || path.StartsWith("//") ||
             path.Any(c => !char.IsLetterOrDigit(c) && !"/:._- ()".Contains(c))) throw new IOException();
         // Forward slashes work in Git Bash and PowerShell. A bare quoted path
         // is a string in PowerShell, so use its call operator for spaced paths.
-        if (path.IndexOfAny([' ', '(', ')']) < 0) return path + " --claude-line";
-        return $"powershell.exe -NoProfile -NonInteractive -Command \"[Console]::In.ReadToEnd() | & '{path}' --claude-line\"";
+        if (path.IndexOfAny([' ', '(', ')']) < 0) return path + " " + args;
+        return $"powershell.exe -NoProfile -NonInteractive -Command \"[Console]::In.ReadToEnd() | & '{path}' {args}\"";
     }
 
-    static byte[]? Read(string path, int cap)
+    internal static byte[]? Read(string path, int cap)
     {
         var file = new FileInfo(path);
         if (file.LinkTarget != null) throw new IOException();
@@ -45,7 +45,7 @@ sealed class ClaudeQuota(string config, string folder, string executable)
         return Bounded(input, cap);
     }
 
-    static byte[] Bounded(Stream input, int cap)
+    internal static byte[] Bounded(Stream input, int cap)
     {
         using var data = new MemoryStream();
         byte[] chunk = new byte[8192];
@@ -77,15 +77,19 @@ sealed class ClaudeQuota(string config, string folder, string executable)
         get { try { return Config().state; } catch (Exception) { return Connection.Unavailable; } }
     }
 
-    FileStream Lock()
+    internal FileStream Lock()
     {
         if (Directory.CreateDirectory(folder).LinkTarget != null) throw new IOException();
         var path = Path.Combine(folder, "quota.lock");
         if (new FileInfo(path).LinkTarget != null) throw new IOException();
-        return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        for (int attempt = 0; ; attempt++)
+        {
+            try { return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            catch (IOException) when (attempt < 20) { System.Threading.Thread.Sleep(10); }
+        }
     }
 
-    static void Replace(string path, byte[] data, byte[]? original)
+    internal static void Replace(string path, byte[] data, byte[]? original)
     {
         var temp = path + "." + Guid.NewGuid().ToString("N");
         try
@@ -151,8 +155,19 @@ sealed class ClaudeQuota(string config, string folder, string executable)
         using var gate = Lock();
         if (State != Connection.Connected) return "";
         var raw = Read(history, 131072);
-        var rows = Samples(raw, now).Where(r => !fresh.Any(n => n.Minutes == r.Minutes &&
-            (r.At / 900 == now / 900 || Math.Abs(r.Reset - n.Reset) > 60))).Concat(fresh).TakeLast(700).ToArray();
+        var previous = Samples(raw, now);
+        // Keep the first and latest sample of each weekly plateau. Moving a rise
+        // to the latest refresh can charge work to the wrong chat after restart.
+        var weekly = previous.Where(r => r.Minutes == 10080 && r.At / 900 == now / 900 && r.At < now)
+            .TakeLast(2).ToArray();
+        bool Replaced(Reading r, Reading n)
+        {
+            if (r.Minutes != n.Minutes) return false;
+            if (Math.Abs(r.Reset - n.Reset) > 60 || r.At == now) return true;
+            if (r.Minutes == 300) return r.At / 900 == now / 900;
+            return weekly.Length == 2 && r == weekly[1] && weekly[0].Used == r.Used && r.Used == n.Used;
+        }
+        var rows = previous.Where(r => !fresh.Any(n => Replaced(r, n))).Concat(fresh).TakeLast(700).ToArray();
         Replace(history, JsonSerializer.SerializeToUtf8Bytes(rows, Json), raw);
         return string.Join(" · ", fresh.Select(r => $"{(r.Minutes == 300 ? "5h" : "Week")} {100 - r.Used:0.#}% left"));
     }

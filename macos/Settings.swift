@@ -189,6 +189,7 @@ struct SettingsPanel: View {
                             .font(.caption.weight(.medium))
                     }
                 }.insetSurface()
+                BudgetModes(model: model)
                 HStack {
                     Text("Alerts under the W").font(.headline)
                     Spacer()
@@ -209,7 +210,7 @@ struct SettingsPanel: View {
                     }
                 }.insetSurface()
                 VStack(alignment: .leading, spacing: 10) {
-                    setting("Heavy chat or helper use", isOn: $options.bursts)
+                    setting("Chat budgets and heavy usage", isOn: $options.bursts)
                     if options.bursts {
                         setting("Include Claude Code", isOn: $options.claude)
                         setting("Smart alerts", isOn: Binding(get: { options.smartEnabled }, set: { options.smart = $0 }))

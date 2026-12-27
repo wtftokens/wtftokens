@@ -91,7 +91,16 @@ impl Reader {
         now: i64,
         range: std::ops::Range<i64>,
     ) -> crate::sessions::report::History {
-        let mut h = self.period(now, crate::sessions::report::Period::Local(range));
+        self.menu_replay(now, range, None)
+    }
+
+    pub fn menu_replay(
+        &mut self,
+        now: i64,
+        range: std::ops::Range<i64>,
+        start: Option<i64>,
+    ) -> crate::sessions::report::History {
+        let mut h = self.period(now, crate::sessions::report::Period::Local(range, start));
         self.index
             .link_targets(self.cursors.keys().map(|p| p.as_path()), &mut h);
         h
@@ -103,7 +112,7 @@ impl Reader {
         period: crate::sessions::report::Period,
     ) -> crate::sessions::report::History {
         let range = match &period {
-            crate::sessions::report::Period::Local(r) => Some(r),
+            crate::sessions::report::Period::Local(r, _) => Some(r),
             _ => None,
         };
         let rows = self
@@ -194,6 +203,7 @@ impl Reader {
             }
             std::thread::scope(|scope| -> io::Result<()> {
                 let compare = meter.compare;
+                let budget_from = meter.budget_from;
                 let mut workers = Vec::new();
                 for group in groups.into_iter().filter(|g| !g.is_empty()) {
                     workers.push(std::thread::Builder::new().spawn_scoped(scope, move || {
@@ -203,6 +213,7 @@ impl Reader {
                         };
                         let mut partial = Meter::default();
                         partial.compare = compare;
+                        partial.budget_from = budget_from;
                         reader.consume(group, &mut partial, clock);
                         (reader, partial)
                     })?);
@@ -364,6 +375,7 @@ impl Scan<'_> {
         }
         let now = self.now;
         let compare = self.meter.compare;
+        let budget_from = self.meter.budget_from;
         let read_part = |input, start, end| -> io::Result<_> {
             let mut part = Cursor {
                 offset: start,
@@ -372,6 +384,7 @@ impl Scan<'_> {
             };
             let mut meter = Meter::default();
             meter.compare = compare;
+            meter.budget_from = budget_from;
             let mut skipped = 0;
             let mut oversized = 0;
             Scan {

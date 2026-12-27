@@ -40,8 +40,8 @@ struct AlertHistory {
     }
     mutating func clear() { entries.removeAll() }
     mutating func hideNames() {
-        for i in entries.indices where entries[i].notice.review {
-            entries[i].notice.title = "Heavy chat activity"
+        for i in entries.indices where entries[i].notice.review || entries[i].notice.budget {
+            entries[i].notice.title = entries[i].notice.budget ? "Chat budget" : "Heavy chat activity"
         }
     }
 }

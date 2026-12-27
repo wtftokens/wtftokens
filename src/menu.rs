@@ -1,7 +1,7 @@
 //! Private one-shot pipe to the native menu. Validated chat links are opt-in.
 use serde::Serialize;
 use std::{collections::HashMap, io};
-use wtftokens::{Status, sessions::report::History};
+use wtftokens::{Meter, sessions::report::History};
 
 #[derive(Serialize, Default)]
 struct Chat {
@@ -100,10 +100,12 @@ pub fn send(
     h: History,
     comparison: Option<[wtftokens::Reading; 2]>,
     links: bool,
-    windows: Vec<Status>,
-    forecast: Option<wtftokens::Forecast>,
+    meter: &Meter,
+    now: i64,
+    budgets: &[crate::budget::Budget],
 ) -> io::Result<()> {
     let index: HashMap<_, _> = h.sessions.iter().map(|t| (t.label, t)).collect();
+    let mut replay = crate::budget::Replay::new(budgets);
     let mut chats = HashMap::new();
     let mut alerts = Vec::new();
     for t in &h.sessions {
@@ -114,6 +116,7 @@ pub fn send(
             };
             root = parent;
         }
+        replay.include(root, t);
         if let Some(issue) = t.issue {
             alerts.push(serde_json::json!({"issue":issue,"title":root.title,"project":root.project,"started":root.started,"helper":root.label!=t.label}));
         }
@@ -163,8 +166,9 @@ pub fn send(
     serde_json::to_writer(
         io::stdout().lock(),
         &serde_json::json!({
+            "budgets":replay.finish(partial, meter, now),
             "weekly":weekly,
-            "comparison":comparison,"forecast":forecast,"windows":windows,"chats":chats,"alerts":alerts,"partial":partial,
+            "comparison":comparison,"forecast":meter.forecast(now),"windows":meter.status(now),"chats":chats,"alerts":alerts,"partial":partial,
             "active":h.sessions.iter().filter(|t|t.active).count()
         }),
     )?;
@@ -172,9 +176,10 @@ pub fn send(
 }
 
 // The app supplies a private, numeric snapshot. Never read provider credentials.
-pub fn quota(input: impl io::Read, now: i64) -> wtftokens::Meter {
+pub fn quota(input: impl io::Read, now: i64, start: Option<i64>) -> wtftokens::Meter {
     let mut meter = wtftokens::Meter::default();
     meter.enable_comparison();
+    meter.enable_budgets(start, now);
     let Ok(samples) = serde_json::from_reader::<_, Vec<wtftokens::Reading>>(input.take(131072))
     else {
         return meter;
@@ -201,12 +206,12 @@ fn claude_quota_is_independent_of_chat_volume() {
         .collect();
     rows.push(serde_json::json!({"minutes":300,"used":0,"at":now,"reset":now+900}));
     let data = serde_json::to_vec(&rows).unwrap();
-    let meter = quota(&data[..], now);
+    let meter = quota(&data[..], now, None);
     assert_eq!(meter.status(now).len(), 2);
     assert_eq!(meter.forecast(now).unwrap().daily_rate, Some(30.));
     assert!(meter.forecast(now + 21601).is_none());
     assert!(meter.status(now + 200000).iter().all(|s| s.expired));
-    assert!(quota(&b"broken"[..], now).status(now).is_empty());
+    assert!(quota(&b"broken"[..], now, None).status(now).is_empty());
 }
 
 pub fn interval(

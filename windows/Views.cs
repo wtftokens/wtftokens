@@ -20,11 +20,38 @@ partial class Tray
         else Add(body, Text("Settings", 24, null, true), 18);
         Add(body, Text("Reads Codex and Claude Code activity saved on this PC. Your usage stays here.", 14, Muted));
         var names = new CheckBox { Content = "Show chat names in the menu and alerts", IsChecked = prefs.Names };
-        var alertsOn = new CheckBox { Content = "Alert me to unusual usage and low limits", IsChecked = prefs.Alerts };
+        var alertsOn = new CheckBox { Content = "Alert me to chat budgets, unusual usage and low limits", IsChecked = prefs.Alerts };
         var login = new CheckBox { Content = "Open at sign-in", IsChecked = Install.AtLogin };
         var awayOn = new CheckBox { Content = "Away Mode", IsChecked = prefs.Away };
         Add(body, Card(Column(login, names, alertsOn, awayOn,
             Text("After 10 minutes away, see what kept running in Alerts. Nothing gets paused.", 12, Muted))));
+        if (!welcome)
+        {
+            var modes = Column(Text("Session budgets", 15, null, true),
+                Text("Shadow only alerts you. Autonomous also adds one reminder to the AI’s next supported tool result or prompt. Nothing pauses.", 13, Muted),
+                Text("Switching on adds local hooks for that provider immediately. Restart it and review any permission request. Existing custom hooks stay untouched.", 12, Muted));
+            foreach (bool source in new[] { false, true })
+            {
+                var service = Reminder(source);
+                var provider = source ? "Claude Code" : "Codex";
+                var status = Text("", 12, Muted);
+                string Label() => provider + (service.Enabled ? " · Switch to Shadow" : " · Enable Autonomous");
+                var switchMode = new Button { Content = Label() };
+                switchMode.Click += (_, _) =>
+                {
+                    try
+                    {
+                        service.Set(!service.Enabled);
+                        status.Text = service.Enabled ? "Restart " + provider + " to load reminders." : "Shadow mode is on.";
+                    }
+                    catch (Exception) { status.Text = "Check provider settings. Existing custom hooks can’t be replaced."; }
+                    switchMode.Content = Label();
+                };
+                Add(modes, switchMode);
+                Add(modes, status, 2);
+            }
+            Add(body, Card(modes));
+        }
         var levels = new[] { 0, 5, 10, 20 };
         ComboBox Level(int value) => new()
         {
@@ -124,9 +151,14 @@ partial class Tray
         if (first) Draw(null, "Reading local usage…", true);
         try
         {
-            var report = await engine.Load(claude, prefs.Names, dashboard.Range, job.Token,
-                claude ? quota.Load(DateTimeOffset.UtcNow.ToUnixTimeSeconds()) : null);
-            if (request == job && !job.IsCancellationRequested) Draw(report, "");
+            var source = claude;
+            var requested = Plans.ToArray();
+            var report = await engine.Load(source, prefs.Names, dashboard.Range, job.Token,
+                claude ? quota.Load(DateTimeOffset.UtcNow.ToUnixTimeSeconds()) : null, requested);
+            if (request == job && !job.IsCancellationRequested && source == claude)
+            {
+                Draw(CheckBudgets(source, requested, report), "");
+            }
         }
         catch (Exception)
         {
@@ -340,6 +372,8 @@ partial class Tray
             if (ChatLink.Id(c.Destination) is string destination)
             {
                 var provider = claude;
+                if (dashboard.View is Section.Chats or Section.Week)
+                    BudgetControl(detail, c, destination, report);
                 Add(detail, Button("Open chat", () => Visit(provider, destination)));
             }
             var key = (c.Started, c.Destination, name);
@@ -406,7 +440,11 @@ partial class Tray
             if (home && claude && !firstLoad) Add(body, ConnectionCard(false));
         }
         else if (home) Overview(report);
-        else Breakdown(report);
+        else
+        {
+            if (dashboard.View is Section.Chats or Section.Week) BudgetSummary(report);
+            Breakdown(report);
+        }
         var footer = Row(Text("On this PC", 12, Muted), Button("Refresh", () => Load(true)));
         Add(body, footer);
     }

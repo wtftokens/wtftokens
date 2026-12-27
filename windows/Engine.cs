@@ -17,7 +17,7 @@ sealed class Engine(string path)
             UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardOutput = true,
-            RedirectStandardInput = Array.IndexOf(args, "--quota-input") >= 0,
+            RedirectStandardInput = Array.IndexOf(args, "--quota-input") >= 0 || Array.IndexOf(args, "--budget-input") >= 0,
             StandardOutputEncoding = Encoding.UTF8,
             WorkingDirectory = Path.GetDirectoryName(path)!
         };
@@ -33,19 +33,26 @@ sealed class Engine(string path)
         catch (System.ComponentModel.Win32Exception) { }
     }
 
-    public async Task<Report> Load(bool claude, bool names, Period period, CancellationToken cancel, Reading[]? quota = null)
+    public async Task<Report> Load(bool claude, bool names, Period period, CancellationToken cancel, Reading[]? quota = null, ChatBudget[]? plans = null)
     {
         var (start, end) = Dashboard.Bounds(period, DateTimeOffset.Now);
         using var child = Start("menu",
             start.ToString(), end.ToString(),
             claude ? "--claude" : "", names ? "--titles" : "", "--chat-links",
-            claude && quota != null ? "--quota-input" : "");
+            claude && quota != null ? "--quota-input" : "", plans is { Length: > 0 } ? "--budget-input" : "");
         try
         {
             if (child.StartInfo.RedirectStandardInput)
             {
-                await JsonSerializer.SerializeAsync(child.StandardInput.BaseStream, quota,
-                    new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower }, cancel).ConfigureAwait(false);
+                var format = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
+                var input = child.StandardInput.BaseStream;
+                if (plans is { Length: > 0 })
+                {
+                    await JsonSerializer.SerializeAsync(input, plans, format, cancel).ConfigureAwait(false);
+                    await input.WriteAsync(new byte[] { 10 }, cancel).ConfigureAwait(false);
+                }
+                if (claude && quota != null)
+                    await JsonSerializer.SerializeAsync(input, quota, format, cancel).ConfigureAwait(false);
                 child.StandardInput.Close();
             }
             var json = await child.StandardOutput.ReadToEndAsync(cancel).ConfigureAwait(false);

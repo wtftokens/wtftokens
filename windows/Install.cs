@@ -72,6 +72,21 @@ static class Install
     }
 
     const string Key = @"Software\wtftokens";
+    static string BudgetKey(bool source) => source ? "WeeklyBudgets.v1.Claude" : "WeeklyBudgets.v1.Codex";
+
+    public static byte[]? ReadBudgets(bool source)
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(Key);
+        return key?.GetValue(BudgetKey(source)) as byte[];
+    }
+
+    public static void SaveBudgets(bool source, byte[]? data)
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(Key);
+        if (data == null) key.DeleteValue(BudgetKey(source), false);
+        else key.SetValue(BudgetKey(source), data, RegistryValueKind.Binary);
+    }
+
     public static Options? Read()
     {
         using var key = Registry.CurrentUser.OpenSubKey(Key);

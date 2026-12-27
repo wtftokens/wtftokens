@@ -261,11 +261,24 @@ pub fn history(
     range: Option<std::ops::Range<i64>>,
     titles: bool,
 ) -> io::Result<report::History> {
+    history_replay(dir, now, day, range, titles, None)
+}
+
+pub fn history_replay(
+    dir: &Path,
+    now: i64,
+    day: Option<time::Date>,
+    range: Option<std::ops::Range<i64>>,
+    titles: bool,
+    start: Option<i64>,
+) -> io::Result<report::History> {
     let (data, files) = load(dir, now, titles, false)?;
     let mut index = Index::default();
     let rows = index.reconstruct(None, data.traces.values(), now);
     let local = range.is_some();
-    let period = range.map_or(report::Period::Day(day), report::Period::Local);
+    let period = range.map_or(report::Period::Day(day), |r| {
+        report::Period::Local(r, start)
+    });
     let mut h = report::build(
         rows,
         &index,

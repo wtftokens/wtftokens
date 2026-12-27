@@ -13,6 +13,44 @@ static void Check(bool ok, [System.Runtime.CompilerServices.CallerLineNumber] in
 var now = DateTimeOffset.UtcNow;
 var at = now.ToUnixTimeSeconds();
 var prefs = new Options(false, true);
+var budgetAlerts = new Alerts();
+var samplePlan = new ChatBudget("12345678-1234-4321-8123-000000000001", (at-20)*1000, 5, at+60, at-40);
+var sampleHit = new BudgetReading(5, 3, at*1000, true, false, at);
+foreach (bool source in new[] { false, true })
+{
+    Notice? SendBudget(BudgetReading? value, bool names = true, bool enabled = true) =>
+        budgetAlerts.Budgets(source, [samplePlan], new Report([new Chat("Trip", null, at, 0, 0, 0, true, samplePlan.Id)],
+            [], null, false, 1, Budgets: [value]), new Options(names, enabled), now).SingleOrDefault();
+    Check(SendBudget(null) == null && SendBudget(sampleHit with { Used = 4, Crossed = null }) == null);
+    var savedPlans = budgetAlerts.EncodePlans(source, [samplePlan, samplePlan]);
+    var restarted = new Alerts();
+    Check(restarted.RestorePlans(source, savedPlans, now).SequenceEqual([samplePlan]));
+    Check(restarted.Pending(source, samplePlan, now));
+    var notice = SendBudget(sampleHit);
+    var updated = new Alerts();
+    var bytes = budgetAlerts.EncodePlans(source, [samplePlan]);
+    Check(updated.RestorePlans(source, bytes, now).SequenceEqual([samplePlan]));
+    Check(!updated.Pending(source, samplePlan, now) && updated.Pending(!source, samplePlan, now));
+    Check(updated.RestorePlans(source, bytes, now.AddSeconds(60)).Count == 0);
+    Check(updated.RestorePlans(source, [42], now).Count == 0);
+    Check(updated.RestorePlans(source, new byte[16385], now).Count == 0);
+    Check(updated.RestorePlans(source, updated.EncodePlans(source, [samplePlan with { Id = "invalid" }]), now).Count == 0);
+    Check(updated.RestorePlans(source, updated.EncodePlans(source, []), now).Count == 0);
+    Check(notice is { Budget: true, Headline: "5% budget reached" } && notice.Detail.Contains("Trip") &&
+        notice.Destination == samplePlan.Id && notice.Claude == source);
+    Check(SendBudget(sampleHit) == null);
+    budgetAlerts.Remove(source, samplePlan);
+    Check(SendBudget(sampleHit, false)?.Detail.Contains("Trip") == false);
+    budgetAlerts.Remove(source, samplePlan);
+    Check(SendBudget(sampleHit, true, false) == null);
+    budgetAlerts.Remove(source, samplePlan);
+    Check(SendBudget(sampleHit with { Ended = true }) == null && budgetAlerts.Pending(source, samplePlan, now));
+    var recovered = new Alerts();
+    Check(recovered.RestorePlans(source, budgetAlerts.EncodePlans(source, [samplePlan]), now).SequenceEqual([samplePlan]));
+    Check(recovered.Pending(source, samplePlan, now));
+    Check(SendBudget(sampleHit, true, false) == null && !budgetAlerts.Pending(source, samplePlan, now));
+}
+Check(budgetAlerts.History.Count == 4);
 var limits = new[] { new Limit(new(300, 91, at + 400), 30, false), new Limit(new(10080, 84, at + 700), 12, false) };
 Check(new Dashboard().Range == Period.Today);
 Check(new Dashboard(Section.Chats).Range == Period.Recent);
@@ -103,6 +141,11 @@ try
     Check(a.Windows.Single().Reading.Used == 91);
     var b = await engine.Load(true, false, Period.Week, stop.Token);
     Check(b.Chats.Single().Work == 300 && b.Windows.Length == 0);
+    ChatBudget[] plans = [new(chat.sessionId, (at - 10) * 1000, 20, at + 400, at)];
+    var watched = await engine.Load(true, false, Period.Yesterday, stop.Token,
+        [new(10080, 55, at + 400, at - 10), new(10080, 75, at + 400, at)], plans);
+    Check(watched.Budgets?.Single() is { Used: 20, Shared: 0, Crossed: not null } && watched.Windows.Length == 1);
+    Check((await engine.Load(false, false, Period.Week, stop.Token, null, plans)).Budgets?.Single() == null);
     Check(a.Weekly?.Previous == 0 && b.Weekly?.Previous == 0 && b.Chats.Single().PreviousWork == 0);
     Check((await engine.Load(true, false, Period.Today, stop.Token)).Weekly == null);
     var recent = await engine.Load(true, false, Period.Recent, stop.Token);

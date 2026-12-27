@@ -50,6 +50,8 @@ pub struct Thread {
     pub started_utc: Option<String>,
     pub tokens: Option<Tokens>,
     #[serde(skip)]
+    pub budget_events: Vec<(i64, u64)>,
+    #[serde(skip)]
     pub previous_work: u64,
     pub snapshot_total: Option<u64>,
     pub partial: bool,
@@ -86,7 +88,7 @@ fn timestamp(ms: i64) -> Option<OffsetDateTime> {
 
 pub(crate) enum Period {
     Day(Option<Date>),
-    Local(std::ops::Range<i64>),
+    Local(std::ops::Range<i64>, Option<i64>),
 }
 
 pub(crate) fn build<'a>(
@@ -100,11 +102,12 @@ pub(crate) fn build<'a>(
 ) -> History {
     let day = match period {
         Period::Day(d) => d,
-        Period::Local(_) => None,
+        Period::Local(..) => None,
     };
     let mut history = History {
-        previous: matches!(&period, Period::Local(r) if r.end.checked_sub(r.start) == Some(WEEK))
-            .then(Previous::default),
+        previous:
+            matches!(&period, Period::Local(r, _) if r.end.checked_sub(r.start) == Some(WEEK))
+                .then(Previous::default),
         day_utc: day.map(|d| d.to_string()),
         days: BTreeMap::new(),
         sessions: Vec::new(),
@@ -141,6 +144,7 @@ pub(crate) fn build<'a>(
                     depth: s.depth,
                     started_utc: None,
                     tokens: None,
+                    budget_events: Vec::new(),
                     previous_work: 0,
                     snapshot_total: None,
                     partial: s.partial,
@@ -157,7 +161,7 @@ pub(crate) fn build<'a>(
         let Some(row) = by_label.get_mut(&label) else {
             continue;
         };
-        if matches!(period, Period::Local(_)) {
+        if matches!(period, Period::Local(..)) {
             row.project.clone_from(&trace.project);
             row.started = meta.created.div_euclid(1000);
         }
@@ -194,7 +198,10 @@ pub(crate) fn build<'a>(
         let Some(date) = timestamp(s.at).map(|t| t.date()) else {
             continue;
         };
-        if let Period::Local(range) = &period {
+        if let Period::Local(range, start) = &period {
+            if start.is_some_and(|ms| s.at >= ms) {
+                row.budget_events.push((s.at, s.work()));
+            }
             let at = s.at.div_euclid(1000);
             if at < range.start
                 && let Some(previous) = &mut history.previous
@@ -216,7 +223,7 @@ pub(crate) fn build<'a>(
         if day.is_some_and(|wanted| wanted != date) {
             continue;
         }
-        if matches!(period, Period::Local(_)) {
+        if matches!(period, Period::Local(..)) {
             activity.entry(label).or_default().push((s.at, s.work()));
         }
         row.tokens.get_or_insert_default().add(s);

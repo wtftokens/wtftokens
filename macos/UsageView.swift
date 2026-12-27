@@ -24,6 +24,7 @@ struct UsageView: View {
             if let data = model.snapshot {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 12) {
+                        BudgetSummary(model: model, data: data)
                         if let alert = model.drop, alert.provider == model.provider, let time = alert.dropTime, model.period == .recent {
                             VStack(alignment: .leading, spacing: 6) {
                                 Text(alert.title).font(.headline)
@@ -46,7 +47,7 @@ struct UsageView: View {
                             }
                             ForEach(Array(data.chats.enumerated()), id: \.offset) { _, chat in
                                 if chat.work > 0 {
-                                    ChatRow(chat: chat, total: data.work, provider: model.provider)
+                                    ChatRow(model: model, chat: chat, total: data.work, provider: model.provider)
                                         .id(chat.destination ?? String(chat.started))
                                     Divider()
                                 }

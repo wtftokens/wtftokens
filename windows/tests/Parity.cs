@@ -26,6 +26,44 @@ static class Parity
         string config = Path.Combine(root, ".claude"), folder = Path.Combine(root, "local");
         var store = new ClaudeQuota(config, folder, Path.Combine(root, "Test User", "wtftokens.exe"));
         string file = Path.Combine(config, "settings.json"), cache = Path.Combine(folder, "usage.json");
+        foreach (bool source in new[] { false, true })
+        {
+            var settings = Path.Combine(config, source ? "settings.json" : "hooks.json");
+            var service = new Reminders(source, config, folder, Path.Combine(root, "Test User", "wtftokens.exe"));
+            var plan = new ChatBudget("12345678-1234-4321-8123-000000000001", (now-60)*1000, 5, now+600, now-80);
+            byte[] Reply(string evt, string? id = null) => service.Respond(new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(
+                new { session_id = id ?? plan.Id, hook_event_name = evt, prompt = "private-value" })), now);
+            File.WriteAllText(settings, """{"hooks":{"Stop":[]},"theme":"dark"}""");
+            Refused(() => service.Set(true));
+            Check(!service.Enabled && File.ReadAllText(settings).Contains("Stop"));
+            File.WriteAllText(settings, """{"theme":"dark"}""");
+            service.Sync([plan], [plan]);
+            Check(Reply("PostToolUse").Length == 0);
+            service.Set(true);
+            Check(service.Enabled && service.Registered && Reply("UserPromptSubmit").Length == 0);
+            foreach (var evt in new[] { "PostToolUse", "UserPromptSubmit" })
+            {
+                bool rapid = evt == "PostToolUse";
+                service.Sync([plan], [plan], rapid ? [plan] : []);
+                service.Sync([plan], []);
+                Check(Reply("Stop").Length == 0 && Reply(evt, "12345678-1234-4321-8123-000000000002").Length == 0);
+                using var result = JsonDocument.Parse(Reply(evt));
+                var output = result.RootElement.GetProperty("hookSpecificOutput");
+                var advice = output.GetProperty("additionalContext").GetString()!;
+                Check(advice.Contains("half this budget") == rapid && advice.Contains("avoid unnecessary retries") != rapid);
+                Check(output.GetProperty("hookEventName").GetString() == evt &&
+                    output.GetProperty("additionalContext").GetString()!.Contains("5%") &&
+                    !result.RootElement.GetRawText().Contains("private-value") && Reply(evt).Length == 0);
+            }
+            service.Sync([plan], [plan]);
+            service.Sync([], []);
+            Check(Reply("PostToolUse").Length == 0);
+            service.Sync([plan with { Reset = now }], [plan]);
+            Check(Reply("PostToolUse").Length == 0);
+            service.Sync([plan], [plan]);
+            service.Set(false);
+            Check(!service.Enabled && Reply("PostToolUse").Length == 0 && !service.Registered && File.ReadAllText(settings).Contains("dark"));
+        }
         File.WriteAllText(file, "{\"theme\":\"dark\"}");
         Check(store.State == Connection.Off);
         store.Connect(true);
@@ -58,6 +96,11 @@ static class Parity
         Send(now, new { seven_day = new { used_percentage = 12, resets_at = now + 250000 } });
         Check(store.Load(now).Length == 2);
         Refused(() => store.Capture(new MemoryStream(new byte[1048577]), now));
+        long bucket = now - now % 900 + 900;
+        foreach (var (offset, percent) in new[] { (1, 20), (2, 20), (3, 25), (3, 26), (4, 26), (5, 26) })
+            Send(bucket + offset, new { seven_day = new { used_percentage = percent, resets_at = now + 250000 } });
+        Check(store.Load(bucket + 5).Where(r => r.Minutes == 10080 && r.At >= bucket)
+            .Select(r => (r.At - bucket, r.Used)).SequenceEqual(new (long, double)[] { (1, 20), (2, 20), (3, 26), (5, 26) }));
         store.Connect(false);
         Check(!File.Exists(cache) && store.State == Connection.Off && JsonDocument.Parse(File.ReadAllText(file)).RootElement.GetProperty("theme").GetString() == "dark");
         foreach (var content in new[] { "{\"statusLine\":{\"command\":\"custom\"}}", "{", "[]", "{\"statusLine\":null}" })

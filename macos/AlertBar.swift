@@ -11,6 +11,7 @@ struct BarNotice {
     var summary: String?
     var dropTime: String?
     var warning: String?
+    var budget = false
 
     var bannerDetail: AttributedString {
         var line = AttributedString(detail)
@@ -241,6 +242,7 @@ struct LimitGate {
     func enqueue(_ notice: BarNotice) {
         if history.record(notice, at: Date(), seen: viewingHistory) {
             queue.append(notice)
+            if notice.budget && current == nil { advance() }
         }
     }
 
@@ -281,6 +283,7 @@ struct LimitGate {
         let next = queue.removeFirst()
         current = next
         present?(next)
+        if next.budget { NSSound(named: "Glass")?.play() }
         timeout = Task {
             try? await Task.sleep(for: .seconds(10))
             if !Task.isCancelled { dismiss() }

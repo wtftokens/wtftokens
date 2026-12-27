@@ -255,7 +255,8 @@ An opt-in [Claude Code status line](https://code.claude.com/docs/en/statusline)
 runs the menu executable with --claude-line before AppKit startup. The
 helper accepts up to one MiB on stdin, extracts only five_hour and seven_day
 rate limits, and serializes updates under a directory lock. Atomic snapshots
-retain one numeric reading per window per 15-minute bucket. Settings changes
+retain five-hour readings by 15-minute bucket and preserve weekly changes
+within each bucket, matching the Windows policy. Settings changes
 require an absent or exactly matching command. The menu passes a read-only
 file descriptor to a separate Rust Meter via menu --claude --quota-input.
 Expired limits are hidden. Forecast guards are shared with Codex.
@@ -379,8 +380,11 @@ optional status line. See [Windows build and checks](../windows/README.md).
 The installed Windows app handles --claude-line before WPF startup and
 the single-instance check. Connect edits only the statusLine setting
 in the user config, rejecting custom commands, linked settings files
-and malformed input. A file lock serializes writers. The helper keeps
-one numeric sample per window per 15-minute bucket within a week.
+and malformed input. A file lock serializes writers. The helper retains up to 700 numeric readings for a week. It keeps
+the latest five-hour reading in each 15-minute bucket. For weekly usage
+it keeps the first and latest reading of each run of equal percentages
+within a bucket, so a later refresh does not move a rise to a different
+chat. A same-second correction replaces the previous reading.
 The Rust menu receives these on standard input with --quota-input.
 Valid limits remain available if chat history is missing, marked partial.
 
@@ -413,3 +417,94 @@ why the provider's limits changed. Withhold relative change when the
 earlier value is zero or no detailed response reaches the start of the
 first week. Even an older record cannot establish continuous coverage.
 The clients retain the incomplete-history notice for either window.
+
+## Weekly session budgets
+
+In Usage by chat or Weekly comparison, expand a chat with a validated
+root and select 5%, 10%, 20%, 30% or 50% of the full weekly allowance.
+The provider must supply a current weekly window. Claude Code requires
+the optional local quota connection. No automatic connection is made.
+Remove a budget to start again. The native apps hold up to 32 budgets
+per provider. They restore them before the first menu refresh, including
+quiet launches, and replay available local records from the original
+start. Versioned per-provider values in the existing macOS preferences
+and Windows current-user registry survive application replacement.
+Each record contains the root UUID, chat and budget start times, limit,
+weekly reset and a handled flag to suppress repeated alerts. The flag
+is saved before presenting the bar, even if a crossing is muted.
+
+Validate the saved shape, UUIDs, bounds and unique roots on restore.
+Drop expired plans on launch and on the existing 30-second timer,
+including with alerts disabled. The saved reset time is authoritative.
+A missing report, a different meter window or a stale ended result cannot
+delete an unexpired plan or mark its reminder handled. Empty lists delete their settings value. A budget
+armed in an older memory-only build must be set again once after upgrading.
+
+The private menu input starts with a bounded JSON line containing the root
+UUID, start in Unix milliseconds, percentage and weekly reset in seconds.
+The optional Claude quota payload follows. Results are in request order.
+A missing root yields null. No control handles, new command-line identifiers,
+new dependencies or enforcement.
+
+With chat alerts or Autonomous enabled, each native app reuses its 30-second refresh
+to check armed providers even with the menu closed. A visible report
+serves its own provider. Background checks use a seven-day report and
+skip providers already being checked. Reject results after a plan list
+changes. Stop polling a provider once its budgets expire, end or cross.
+On macOS, Claude banners also require Include Claude Code.
+
+The first estimated crossing per provider and plan goes through the
+existing local bar, history and chat link. Honor hidden titles and Mac
+chat mutes. Play the native Glass or Windows Asterisk cue when presenting
+the bar, never on a repeated reading. Sound follows system settings.
+Late readings can delay the alert. No alert pauses or messages a chat.
+
+Only a one-shot menu request with budgets retains detailed weekly samples
+for the relevant period (up to seven days, one per second). The account
+meter stays independent from session reconstruction. Budget replay uses
+the existing deduplicated fresh-work events and root grouping outside the
+display period. It never converts tokens to quota or estimates a cost.
+
+Start at the first weekly sample at or after the setup second. For each
+consecutive pair no more than 30 minutes apart, inspect work after the
+first reading through the second. A rise with only this root and its helpers
+active contributes to the displayed estimate. A rise with multiple roots
+is shown separately and excluded from every budget. Ignore intervals with
+no matching work. Record the first estimated crossing in hundredths of a
+percentage point. A lower weekly reading marks the estimate partial.
+Only count rises above the highest matching reading observed so far,
+including readings from idle or shared intervals in that high-water mark.
+Ignore samples with reset drift beyond 60 seconds and resume from a fresh
+matching baseline without attributing the gap. Stop at the saved weekly
+reset. Never carry a budget into the next week.
+
+These are observations of account usage during chat activity. Other devices,
+unobserved applications, coarse timestamps and delayed reporting can all
+distort them. Missing data may lower or raise estimates. Missing history is
+flagged conservatively and late records can revise a result. A percentage
+estimate must never trigger an automatic stop.
+
+## Optional reminders in Autonomous mode
+
+Shadow is the default for each provider. An explicit Settings action installs
+two synchronous hooks in the user config and creates a private provider
+outbox. This action is independent of banner settings. Refuse to overwrite
+custom hooks. Revoke the outbox before removing the matching configuration.
+The existing native settings lock serializes changes, crossing updates and
+consumption. The Rust CLI remains offline and read-only.
+
+Only a newly handled crossing can enqueue a reminder. Store just the
+budget ID, original start, limit, reset and rapid-use flag. Older pending
+entries default to the ordinary reminder. At the first crossing, Rust sums
+exclusive weekly meter increases whose entire observed intervals fit in
+the preceding 300 seconds. Twice the sum in hundredths must reach the
+assigned budget in hundredths. No token conversions or prorating. The
+global partial-history indicator may include unrelated chats. All readings
+remain estimates. A later burst cannot upgrade a past crossing. Repeated
+failures never enter the reminder queue. Each save reconciles the queue
+with the provider’s live plans. Validate the hook configuration, session
+UUID, supported event, expiry and bounded input. Ignore events with an
+agent ID. Remove the pending entry before emitting context. This favors
+at-most-once output over retries when the provider exits or rejects the
+result. No provider acknowledgment is available. Delivery depends on
+client hook support, trust, and a later event. See [session controls](SESSION_CONTROL.md).

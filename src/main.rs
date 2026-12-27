@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod alerts;
+mod budget;
 mod dashboard;
 mod history;
 mod menu;
@@ -74,6 +75,8 @@ enum Command {
         claude: bool,
         #[arg(long, requires = "claude")]
         quota_input: bool,
+        #[arg(long, requires = "chat_links")]
+        budget_input: bool,
     },
     /// Print the latest recorded account limits.
     Status,
@@ -259,10 +262,22 @@ fn main() -> io::Result<()> {
             menu_watch::Modes { smart, away },
         );
     }
+    let budgets = if matches!(
+        args.command,
+        Some(Command::Menu {
+            budget_input: true,
+            ..
+        })
+    ) {
+        budget::read(io::stdin().lock())?
+    } else {
+        Vec::new()
+    };
+    let start = budget::earliest(&budgets);
     if use_claude {
         let now = unix_time();
         let read = |day, range, titles| {
-            wtftokens::sessions::claude::history(&root, now, day, range, titles)
+            wtftokens::sessions::claude::history_replay(&root, now, day, range, titles, start)
                 .map_err(|_| io::Error::other("cannot read Claude Code history"))
         };
         return match args.command {
@@ -276,16 +291,16 @@ fn main() -> io::Result<()> {
                 ..
             }) => {
                 let meter = if quota_input {
-                    menu::quota(io::stdin().lock(), now)
+                    menu::quota(io::stdin().lock(), now, start)
                 } else {
                     Meter::default()
                 };
                 let pair = if recent { meter.comparison(now) } else { None };
-                let windows = meter.status(now);
+
                 // A status line can report allowance even with local chat saving disabled.
                 let history = match read(None, Some(menu::interval(pair, since, until)), titles) {
                     Ok(history) => history,
-                    Err(_) if quota_input && !windows.is_empty() => {
+                    Err(_) if quota_input && !meter.status(now).is_empty() => {
                         wtftokens::sessions::report::History {
                             read_errors: 1,
                             ..Default::default()
@@ -293,7 +308,7 @@ fn main() -> io::Result<()> {
                     }
                     Err(error) => return Err(error),
                 };
-                menu::send(history, pair, chat_links, windows, meter.forecast(now))
+                menu::send(history, pair, chat_links, &meter, now, &budgets)
             }
             Some(Command::Report { by, day, .. }) => {
                 history::display(read(day, None, false)?, by, args.json)
@@ -304,6 +319,7 @@ fn main() -> io::Result<()> {
     let thresholds = Thresholds::new(args.warn_at, args.critical_at, args.rapid_points)
         .map_err(|message| io::Error::new(io::ErrorKind::InvalidInput, message))?;
     let mut meter = Meter::with_thresholds(thresholds);
+    meter.enable_budgets(start, unix_time());
     if matches!(args.command, Some(Command::Menu { recent: true, .. })) {
         meter.enable_comparison();
     }
@@ -391,17 +407,11 @@ fn main() -> io::Result<()> {
         {
             let now = unix_time();
             let pair = if recent { meter.comparison(now) } else { None };
-            let mut history = reader.menu_history(now, menu::interval(pair, since, until));
+            let mut history = reader.menu_replay(now, menu::interval(pair, since, until), start);
             if titles && let Some(parent) = root.parent() {
                 reader.add_titles(&mut history, &parent.join("session_index.jsonl"));
             }
-            return menu::send(
-                history,
-                pair,
-                chat_links,
-                meter.status(now),
-                meter.forecast(now),
-            );
+            return menu::send(history, pair, chat_links, &meter, now, &budgets);
         }
         if let Some(Command::Report { by, day, .. }) = args.command {
             return history::display(reader.history(unix_time(), day), by, args.json);

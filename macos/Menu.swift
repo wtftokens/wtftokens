@@ -21,6 +21,7 @@ enum Period: String, CaseIterable {
 }
 
 struct Snapshot: Decodable {
+    var budgets: [BudgetReading?]? = nil
     struct Window: Decodable {
         struct Reading: Decodable {
             let minutes: Int
@@ -77,7 +78,7 @@ struct Snapshot: Decodable {
     var helpers: Int { chats.reduce(0) { $0 + $1.helpers } }
 }
 
-func readSnapshot(_ period: Period, provider: Provider) throws -> Snapshot {
+func readSnapshot(_ period: Period, provider: Provider, plans: [ChatBudget] = []) throws -> Snapshot {
     let (from, to) = period.bounds(at: Date())
     let process = Process()
     process.executableURL = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("engine")
@@ -91,10 +92,25 @@ func readSnapshot(_ period: Period, provider: Provider) throws -> Snapshot {
             process.arguments?.append("--quota-input")
         }
     }
+    let input = Pipe()
+    var payload = Data()
+    if !plans.isEmpty {
+        payload = try JSONEncoder().encode(plans)
+        payload.append(10)
+        if let quota = process.standardInput as? FileHandle {
+            payload.append(try quota.read(upToCount: 131072) ?? Data())
+        }
+        process.arguments?.append("--budget-input")
+        process.standardInput = input
+    }
     let pipe = Pipe()
     process.standardOutput = pipe
     process.standardError = FileHandle.nullDevice
     try process.run()
+    if !plans.isEmpty {
+        defer { try? input.fileHandleForWriting.close() }
+        try input.fileHandleForWriting.write(contentsOf: payload)
+    }
     let data = pipe.fileHandleForReading.readDataToEndOfFile()
     process.waitUntilExit()
     guard process.terminationStatus == 0 else { throw CocoaError(.fileReadUnknown) }
@@ -102,7 +118,7 @@ func readSnapshot(_ period: Period, provider: Provider) throws -> Snapshot {
 }
 
 @MainActor final class Model: ObservableObject {
-    @Published var provider = Provider.initial
+    @Published var provider = Provider.initial { didSet { if provider != oldValue { readings = [:] } } }
     @Published var inbox = false
     @Published var drop: BarNotice?
     @Published var explaining = false {
@@ -123,6 +139,121 @@ func readSnapshot(_ period: Period, provider: Provider) throws -> Snapshot {
     @Published var busy = false
     @Published var failed = false
 
+    @Published private var budgets = [Provider: [ChatBudget]]()
+    var plans: [ChatBudget] { budgets[provider] ?? [] }
+    @Published private(set) var readings = [String: BudgetReading]()
+
+    private var gates = [Provider: BudgetGate]()
+    private var checking = Set<Provider>()
+
+    private var budgetDefaults: UserDefaults?
+    var hasBudgets: Bool { budgets.values.contains { !$0.isEmpty } }
+
+    func restoreBudgets(from defaults: UserDefaults) {
+        budgetDefaults = defaults
+        let now = Int(Date().timeIntervalSince1970)
+        for source in Provider.allCases {
+            budgets[source] = gates[source, default: BudgetGate()].restore(source, from: defaults, now: now)
+        }
+    }
+
+    @Published var reminderError = false
+
+    private func saveBudgets(_ source: Provider, reached: ChatBudget? = nil, rapid: Bool = false) {
+        guard let budgetDefaults else { return }
+        gates[source, default: BudgetGate()].save(budgets[source] ?? [], for: source, in: budgetDefaults)
+        #if !PREVIEW
+        do { try Reminders.local(source).sync(budgets[source] ?? [], reached: reached, rapid: rapid) }
+        catch { reminderError = true }
+        #endif
+    }
+
+    func expireBudgets(at now: Int) {
+        for source in Provider.allCases {
+            for plan in budgets[source] ?? [] where plan.reset <= now {
+                removeBudget(plan.id, from: source)
+            }
+        }
+    }
+
+    func watching(_ source: Provider) -> Bool {
+        let options = BarMonitor.shared.options
+        let gate = gates[source] ?? BudgetGate()
+        return ((options.bursts && (source == .codex || options.claude)) || Reminders.local(source).enabled)
+            && budgets[source]?.contains(where: gate.pending) == true
+    }
+
+    func check(_ result: Snapshot, _ source: Provider, _ requested: [ChatBudget]) {
+        guard let values = result.budgets, values.count == requested.count,
+              budgets[source] == requested else { return }
+        let monitor = BarMonitor.shared
+        let names = !UserDefaults.standard.bool(forKey: "hideTitles")
+        let now = Int(Date().timeIntervalSince1970)
+        for (plan, value) in zip(requested, values) {
+            if plan.reset <= now {
+                removeBudget(plan.id, from: source)
+                continue
+            }
+            guard gates[source, default: BudgetGate()].pending(plan) else { continue }
+            let title = result.chats.first { $0.destination == plan.id }?.title
+            let notice = gates[source, default: BudgetGate()].accept(plan, value, provider: source,
+                    title: title, options: monitor.options, names: names)
+            if !gates[source, default: BudgetGate()].pending(plan) {
+                saveBudgets(source, reached: plan, rapid: value?.rapid == true)
+            }
+            if let notice { monitor.enqueue(notice) }
+        }
+    }
+
+    func pollBudgets(excluding visible: Provider?) {
+        for source in Provider.allCases where source != visible && watching(source) {
+            guard checking.insert(source).inserted else { continue }
+            let requested = budgets[source] ?? []
+            Task {
+                defer { checking.remove(source) }
+                if let result = await Task.detached(priority: .utility, operation: {
+                    try? readSnapshot(.week, provider: source, plans: requested)
+                }).value {
+                    check(result, source, requested)
+                }
+            }
+        }
+    }
+
+    var weeklyReset: Int? {
+        guard let window = snapshot?.windows.first(where: { $0.reading.minutes == 10080 && !$0.expired }),
+              window.reading.reset > Date().timeIntervalSince1970 else { return nil }
+        return Int(window.reading.reset)
+    }
+
+    func setBudget(_ chat: Snapshot.Chat, limit: Int) {
+        guard let reset = weeklyReset, let id = chat.destination, UUID(uuidString: id) != nil, (1...100).contains(limit),
+              plans.count < 32, !plans.contains(where: { $0.id == id }) else { return }
+        budgets[provider, default: []].append(ChatBudget(id: id, start: Int(Date().timeIntervalSince1970 * 1000),
+                                                         limit: limit, reset: reset, started: chat.started))
+        saveBudgets(provider)
+        refresh()
+    }
+
+    #if PREVIEW
+    func previewBudget(_ chat: Snapshot.Chat) {
+        guard let id = chat.destination else { return }
+        let now = Int(Date().timeIntervalSince1970 * 1000)
+        budgets[provider] = [.init(id: id, start: now - 3600000, limit: 20, reset: now / 1000 + 3600, started: chat.started)]
+        readings[id] = .init(used: 12, shared: 3, crossed: nil, partial: false, ended: false, updated: now / 1000)
+    }
+    #endif
+
+    func removeBudget(_ id: String) { removeBudget(id, from: provider) }
+
+    private func removeBudget(_ id: String, from source: Provider) {
+        guard let plan = budgets[source]?.first(where: { $0.id == id }) else { return }
+        gates[source]?.remove(plan)
+        budgets[source]?.removeAll { $0.id == id }
+        if provider == source { readings[id] = nil }
+        saveBudgets(source)
+    }
+
     func openUsage(_ range: Period) {
         explaining = true
         period = range
@@ -130,13 +261,20 @@ func readSnapshot(_ period: Period, provider: Provider) throws -> Snapshot {
 
     func refresh() {
         guard !busy else { return }
+        expireBudgets(at: Int(Date().timeIntervalSince1970))
         busy = true
         let selected = period
         let source = provider
+        let requested = plans
         Task {
-            let result = await Task.detached(priority: .utility) { try? readSnapshot(selected, provider: source) }.value
+            let result = await Task.detached(priority: .utility) { try? readSnapshot(selected, provider: source, plans: requested) }.value
             busy = false
-            guard period == selected && provider == source else { refresh(); return }
+            guard period == selected && provider == source && requested == plans else { refresh(); return }
+            if let result { check(result, source, requested) }
+            readings = [:]
+            if let values = result?.budgets, values.count == requested.count {
+                for (plan, value) in zip(requested, values) where plans.contains(plan) { readings[plan.id] = value }
+            }
             failed = result == nil
             snapshot = result
         }
@@ -205,6 +343,7 @@ struct Allowance: View {
 }
 
 struct ChatRow: View {
+    @ObservedObject var model: Model
     let chat: Snapshot.Chat
     let total: Int
     let provider: Provider
@@ -251,6 +390,8 @@ struct ChatRow: View {
                     Divider()
                     LabeledContent("Reused text, counted separately", value: chat.reused.formatted())
                     if let id = chat.destination {
+                        Divider()
+                        BudgetControl(model: model, chat: chat, id: id)
                         Divider()
                         Button {
                             opening = true
@@ -567,6 +708,15 @@ struct Panel: View {
     }
 
     static func main() {
+        if CommandLine.arguments.dropFirst().first == "--budget-reminder" {
+            guard CommandLine.arguments.count == 3, ["codex", "claude"].contains(CommandLine.arguments[2]),
+                  let input = ClaudeQuota.inputData() else { return }
+            let service = Reminders.local(CommandLine.arguments[2] == "codex" ? .codex : .claude)
+            if let output = try? service.respond(input, now: Int(Date().timeIntervalSince1970)) {
+                FileHandle.standardOutput.write(output)
+            }
+            return
+        }
         if CommandLine.arguments.dropFirst().first == "--claude-line" {
             ClaudeQuota.live.run()
             return
@@ -652,7 +802,7 @@ struct Panel: View {
                 }
                 self.model.settings = false
                 self.model.inbox = false
-                self.model.explaining = notice.dropTime != nil
+                self.model.explaining = notice.dropTime != nil || notice.budget
                 if notice.dropTime != nil {
                     self.model.drop = notice
                     self.model.period = .recent
@@ -669,6 +819,8 @@ struct Panel: View {
         let setup = FirstRun.needsSetup(defaults: .standard, existingMonitor: FileManager.default.fileExists(atPath: Monitor.file.path),
                                loginEnabled: SMAppService.mainApp.status == .enabled)
         monitor.start()
+        model.restoreBudgets(from: .standard)
+        if model.hasBudgets { startTimer() }
         if setup {
             showWelcome()
         } else if !CommandLine.arguments.contains("--quiet") { toggle() }
@@ -691,17 +843,31 @@ struct Panel: View {
         outsideClicks = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] _ in
             self?.popover.performClose(nil)
         }
-        timer = Timer.scheduledTimer(timeInterval: 30, target: self, selector: #selector(refresh), userInfo: nil, repeats: true)
+        startTimer()
     }
-    @objc func refresh() { if !model.settings && !model.feedback && !model.inbox { model.refresh() } }
+    private func startTimer() {
+        timer = timer ?? Timer.scheduledTimer(timeInterval: 30, target: self, selector: #selector(refresh), userInfo: nil, repeats: true)
+    }
+    @objc func refresh() {
+        let visible = popover.isShown && !model.settings && !model.feedback && !model.inbox
+        if visible { model.refresh() }
+        else { model.expireBudgets(at: Int(Date().timeIntervalSince1970)) }
+        model.pollBudgets(excluding: visible ? model.provider : nil)
+        stopIdleTimer()
+    }
+    private func stopIdleTimer() {
+        if !popover.isShown && !model.hasBudgets {
+            timer?.invalidate()
+            timer = nil
+        }
+    }
     func applicationDidResignActive(_ notification: Notification) {
         if popover.isShown { popover.performClose(nil) }
     }
     func popoverDidClose(_ notification: Notification) {
         if let outsideClicks { NSEvent.removeMonitor(outsideClicks) }
         outsideClicks = nil
-        timer?.invalidate()
-        timer = nil
+        stopIdleTimer()
         model.snapshot = nil
         model.inbox = false
         model.explaining = false

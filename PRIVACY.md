@@ -84,6 +84,47 @@ up to a week of samples, pruned on updates. It remains until disconnected
 or deleted. Disconnect before changing accounts or moving the app.
 No credentials, provider API requests or usage uploads are required.
 
+## Weekly chat budgets
+
+If you set a budget, wtftokens saves the chat ID, chat and budget start
+times, percentage, weekly reset time and whether the alert has been
+handled. These stay in your Mac app preferences or Windows user registry
+across restarts and updates. Budget settings contain no chat names,
+messages or usage history. Anyone with access to your local preferences
+could match the ID to a chat.
+
+Remove a budget in Usage by chat to delete its saved record. Expired
+budgets are cleared while the app runs or when it next starts. Remove
+budgets before switching accounts or uninstalling. The app estimates
+usage from local records. It never pauses chats.
+
+### Optional AI reminders
+
+Shadow is the default. Autonomous is a separate choice for each provider.
+Enabling it immediately adds two local command hooks to the user’s Codex
+`hooks.json` or Claude Code `settings.json`. Existing custom hooks prevent
+setup. Restart the provider and review any permission request. This does
+not connect Claude quota readings.
+
+The provider can send local hook input including prompts, tool arguments
+and results, even in chats without a budget. The helper processes up to
+one MiB in memory. It uses the event, chat ID and presence of a helper ID
+to decide whether to return context. It never logs or saves that input.
+An enabled provider has a local reminder file containing pending budget
+IDs, percentages, start times, resets and a yes/no flag for rapid use. Switching to Shadow removes
+that file and the matching hooks. Switch back before moving the app,
+changing accounts or uninstalling.
+
+At the next supported tool result or prompt in the matching chat, the
+helper can return one reminder containing the budget percentage. If the
+chat used at least half its budget in the five minutes ending at the
+crossing, the reminder also mentions that pace. Repeated failures stay
+in local alerts and never trigger a message to the AI.
+The provider may send this to its model and retain it as conversation
+context. It may use a few tokens. The app never starts a new turn. An
+already queued reminder can be used even after the menu app quits.
+Turning off banners alone does not turn off Autonomous.
+
 ## In-memory history
 
 The W holds up to five recent alerts, including timestamps, saved titles

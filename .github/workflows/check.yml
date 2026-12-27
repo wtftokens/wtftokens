@@ -42,6 +42,7 @@ jobs:
       - run: swiftc -D PREVIEW macos/Updates.swift tests/FeedStatus.swift -o feed-test && ./feed-test
       - run: bash tests/coverage.sh
       - run: bash macos/build.sh
+      - run: python3 tests/reminders.py target/macos/wtftokens.app/Contents/MacOS/wtftokens
       - run: |
           mkdir -p target/empty/{sessions,projects}
           CODEX_HOME="$PWD/target/empty" CLAUDE_CONFIG_DIR="$PWD/target/empty" target/macos/wtftokens.app/Contents/MacOS/wtftokens --check

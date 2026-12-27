@@ -13,6 +13,7 @@ pub struct Reading {
 #[derive(Default)]
 pub struct Meter {
     pub(crate) compare: bool,
+    pub(crate) budget_from: Option<i64>,
     thresholds: Thresholds,
     weekly: BTreeMap<i64, Reading>,
     // One sample per second, bounded by the one-hour comparison horizon.
@@ -42,6 +43,18 @@ impl Status {
 const MAX_AGE_SECONDS: i64 = 120;
 
 impl Meter {
+    // Only one-shot menu requests with active budgets retain weekly detail.
+    pub fn enable_budgets(&mut self, start_ms: Option<i64>, now: i64) {
+        self.budget_from = start_ms.map(|ms| (ms / 1000).max(now.saturating_sub(604800)));
+    }
+
+    pub fn weekly_samples(&self) -> impl Iterator<Item = Reading> + '_ {
+        self.samples
+            .get(&10080)
+            .into_iter()
+            .flat_map(|rows| rows.values().copied())
+    }
+
     pub fn enable_comparison(&mut self) {
         self.compare = true;
     }
@@ -82,13 +95,17 @@ impl Meter {
             *entry = reading;
         }
         if let Some((&latest, _)) = history.last_key_value() {
-            while history.first_key_value().is_some_and(|(&t, _)| {
-                t < latest.saturating_sub(if self.compare {
-                    HISTORY_SECONDS
-                } else {
-                    ALERT_SECONDS
-                })
-            }) {
+            let mut cutoff = latest.saturating_sub(if self.compare {
+                HISTORY_SECONDS
+            } else {
+                ALERT_SECONDS
+            });
+            if reading.minutes == 10080
+                && let Some(from) = self.budget_from
+            {
+                cutoff = cutoff.min(from);
+            }
+            while history.first_key_value().is_some_and(|(&t, _)| t < cutoff) {
                 history.pop_first();
             }
         }
