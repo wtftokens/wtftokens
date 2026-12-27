@@ -1,6 +1,10 @@
 <h1 align="center">wtftokens</h1>
 
 <p align="center">
+  <a href="https://wtftokens.github.io/wtftokens/"><strong>Visit the website ↗</strong></a>
+</p>
+
+<p align="center">
   <strong>Know when Codex or Claude Code is using more than you expected.</strong><br>
   Get a warning while you work, see what kept running while you were away,<br>
   and check whether your weekly allowance will last.
