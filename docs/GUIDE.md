@@ -23,7 +23,7 @@ before proceeding. Never disable system protections. Stop if the file may
 be unsafe. If you already have an older version, quit it from the W menu
 before replacing it in the same Applications folder.
 
-Click **Beta feedback** to rate clarity and write a note. Copy it and
+On Mac, choose **… → Beta feedback** to rate clarity and write a note. Copy it and
 review it before pasting into a public GitHub issue. No logs are attached.
 The draft disappears when you close the menu.
 
@@ -37,7 +37,7 @@ and checks the archive against a pinned SHA-256.
 
 ## Claude Code
 
-Select **Claude Code** at the top of the menu, then **Where did my usage go? → All time** to try
+Select **Claude Code** at the top of the menu, then **Usage by chat → All time** to try
 an existing history. Reports cover assistant replies in local project
 transcripts, helper usage, cache reads and five-minute spikes. Browser
 chats and command retry detection are outside the Claude Code adapter.
@@ -351,7 +351,7 @@ average pace. It needs at least a day of readings and a measurable change.
 The daily guide spreads what remains evenly until reset. Both use recorded
 account percentages, independent of the token counts in your chats.
 
-Open **What’s wasting my tokens?** for current warnings and a review of
+Open **Spikes and retries** for Codex or **Usage spikes** for Claude for current warnings and a review of
 the chosen dates. Check repeated failures first. Busy moments show the
 largest five-minute spike in each chat or its helpers above the 50,000
 fresh token threshold. Large tasks can be productive. The app cannot

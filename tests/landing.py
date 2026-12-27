@@ -1,5 +1,6 @@
 """Offline release consistency checks for the static GitHub Pages site."""
 import json
+import tomllib
 from pathlib import Path
 import re
 
@@ -28,3 +29,17 @@ for guide, prompt, path in zip(guides, prompts, paths):
     assert "https://github.com/wtftokens/wtftokens" + path in text
     assert re.search(r"\b[0-9a-f]{64}\b", json.loads(prompt))
 print("Local assets, release links and both AI prompts match.")
+
+# A guide and a website can agree with each other but still point at an old build.
+version = tomllib.loads((root / "Cargo.toml").read_text())["package"]["version"]
+assert paths == [
+    f"/releases/download/v{version}/wtftokens-{version}-arm64.dmg",
+    f"/releases/download/windows-v{version}/wtftokens-{version}-windows-x64-setup.exe",
+]
+for view in ("chats", "week", "spikes"):
+    assert f'data-view="{view}"' in html
+assert 'id="back"' in html and 'id="sampleContent"' in html
+for image in ("menu-preview", "week-preview"):
+    path = f"docs/images/{image}.png"
+    assert path in guides[0].read_text() and (root / path).is_file()
+print("Both downloads match the package version and compact previews are present.")

@@ -14,6 +14,7 @@
   <a href="#install-with-ai"><strong>Install with AI</strong></a> ·
   <a href="windows/GET-STARTED.md">Windows 11</a> ·
   <a href="#install-on-your-mac">Mac manual install</a> ·
+  <a href="#weekly-comparison">Weekly comparison</a> ·
   <a href="#catch-a-spike-while-you-work">Alerts</a> ·
   <a href="#away-mode">Away Mode</a> ·
   <a href="#will-your-allowance-last">Forecasts</a> ·
@@ -21,11 +22,15 @@
   <a href="PRIVACY.md">Privacy</a>
 </p>
 
+**New in Beta 10** · Open the W for a quick look at what’s left. Choose [Weekly comparison](#weekly-comparison) to see which chats changed the most.
+
 ## Install with AI
+
+Already using Beta 9? On Mac, quit wtftokens and [replace the app](#install-on-your-mac). On Windows, follow the [upgrade steps](windows/README.md#update-from-beta-9).
 
 | Choose your computer | Free beta |
 | --- | --- |
-| **Windows 11 · x64** | [Download the installer](https://github.com/wtftokens/wtftokens/releases/download/windows-v0.1.0-beta.9/wtftokens-0.1.0-beta.9-windows-x64-setup.exe) · [Copy the Windows AI prompt](windows/GET-STARTED.md) |
+| **Windows 11 · x64** | [Download the installer](https://github.com/wtftokens/wtftokens/releases/download/windows-v0.1.0-beta.10/wtftokens-0.1.0-beta.10-windows-x64-setup.exe) · [Copy the Windows AI prompt](windows/GET-STARTED.md) |
 | **Apple M-series Mac · macOS 14+** | [Copy the Mac AI prompt](#mac-installation) · [Install manually](#install-on-your-mac) |
 
 **On Windows**, save the installer in Downloads, then paste the [Windows prompt](windows/GET-STARTED.md) into Codex or Claude Code. The assistant checks the file before asking to open it. This beta is unsigned. If Windows blocks it, stop and leave security settings on.
@@ -37,16 +42,16 @@ After setup, look for **W** near the clock or under the up arrow. Turn on alerts
 Open **Claude Code** or **Codex** on your Mac. Copy the whole box below into a new chat. The assistant needs access to local files.
 
 ```text
-Install wtftokens Beta 9 on this Mac. Follow the attached INSTALL.md or
-https://github.com/wtftokens/wtftokens/blob/v0.1.0-beta.9/INSTALL.md
+Install wtftokens Beta 10 on this Mac. Follow the attached INSTALL.md or
+https://github.com/wtftokens/wtftokens/blob/v0.1.0-beta.10/INSTALL.md
 Use only the official Mac installer. Verify its SHA-256 before opening it:
-2ed6c5c11925c05e71bfdda6ba319ca460c161ac4f25cc0f07536ec81343758c
+3f0d67fcda7c5449faa37cca0f6e59f9b6c545f856e2f2cac965bc87632ff102
 Stop if anything is missing, fails verification, or is already installed.
 Keep Mac security and my settings intact. Let me handle any prompts.
 Explain what you did and where to click next in simple terms.
 If Apple can't verify the app or you can't confirm it opened, include
 this exact clickable Markdown link in your reply, outside any code block.
-[See the Mac warning screenshots](https://github.com/wtftokens/wtftokens/blob/v0.1.0-beta.9/docs/FIRST-LAUNCH.md#2-read-the-warning-and-click-done)
+[See the Mac warning screenshots](https://github.com/wtftokens/wtftokens/blob/v0.1.0-beta.10/docs/FIRST-LAUNCH.md#2-read-the-warning-and-click-done)
 If macOS reports damage or malware, skip the link and tell me to stop.
 ```
 
@@ -54,15 +59,22 @@ If macOS reports damage or malware, skip the link and tell me to stop.
 
 ## See how it works
 
-The tour and screenshots below show the Mac app. On Windows, open the W in your system tray and choose **Alerts** for recent warnings and Away Mode reports.
+The tour shows the earlier Mac layout. The screenshots below show the new menu with sample data. On Windows, open the W in your system tray and choose **Alerts** for recent warnings and Away Mode reports.
 
 ![22-second tour. A banner flags a busy chat. Away Mode reports repeated failures. The weekly forecast warns of an early limit, and the usage report shows which chat to check.](docs/images/tour.gif)
 
-You ask Codex to fix one thing, switch to another window, and forget about it. An hour later, your limit is almost gone. Did the work finish? Is the chat still trying the same step?
+## Weekly comparison
 
-**wtftokens lives in your Mac’s menu bar.** It watches the activity Codex and Claude Code save on this Mac. You can close the menu and keep working. The W stays near the clock and can alert you when something needs a look.
+<p align="center">
+  <img src="docs/images/menu-preview.png" width="44%" alt="Compact Mac overview with weekly and five-hour limits and three shortcuts.">
+  <img src="docs/images/week-preview.png" width="44%" alt="100K new tokens in the last seven days compared with 80K the week before.">
+</p>
 
-*The examples below use fictional chats and sample readings. See [how to install the Mac beta](#install-on-your-mac). You can also [build the app from source](docs/GUIDE.md#build-the-mac-app).*
+**This week went up 25%. What changed?** In this example, Garden planner went from 53K to 73K tokens. Summer trip stayed at 27K. Most of the extra work went to helpers, the smaller tasks a chat starts on your behalf.
+
+On Mac or Windows, open **W → Codex or Claude Code → Weekly comparison**. Compare the last seven days with the seven before them. Expand a chat to see its earlier total. Select **How we count** for helper usage.
+
+The bars count new tokens recorded on this computer. Helpers are already included in their parent chat. Your plan can count usage differently. With too little history, you’ll see recorded totals without a percentage change.
 
 ## Catch a spike while you work
 
@@ -109,14 +121,14 @@ Missed a banner? The bell keeps the last five alerts across both apps for up to 
 ## Find your busiest chat
 
 <p align="center">
-  <img src="docs/images/usage.png" width="45%" alt="Where did my usage go shows a drop from 81% to 73% remaining, with Garden planner using 73K fresh tokens and Summer trip using 27K.">
+  <img src="docs/images/usage.png" width="45%" alt="Usage by chat shows a drop from 81% to 73% remaining, with Garden planner using 73K fresh tokens and Summer trip using 27K.">
   &nbsp;
-  <img src="docs/images/review.png" width="45%" alt="What’s wasting my tokens shows one retry loop in Garden planner and a five-minute peak of 65K tokens.">
+  <img src="docs/images/review.png" width="45%" alt="Spikes and retries shows one retry loop in Garden planner and a five-minute peak of 65K tokens.">
 </p>
 
-**Where did my usage go?** Select **Recent** to investigate a drop, or compare **Today**, **Yesterday** and **All time**. Expand a chat to separate its own work from work it handed to helpers. In this example, Garden planner accounted for 73,000 of the 100,000 fresh tokens recorded on this Mac.
+**Usage by chat** — Select **Recent** on Mac or **Last hour** on Windows to investigate a drop, or compare **Today**, **Yesterday** and **All time**. Expand a chat to separate its own work from work it handed to helpers. In this example, Garden planner accounted for 73,000 of the 100,000 fresh tokens recorded on this Mac.
 
-**What’s wasting my tokens?** A busy chat can be doing useful work. Here, the stronger clue is that Codex failed at the same step at least three times in two minutes. Open the conversation and check the error before retrying.
+**Spikes and retries** (Codex) or **Usage spikes** (Claude Code) — A busy chat can be doing useful work. Here, the stronger clue is that Codex failed at the same step at least three times in two minutes. Open the conversation and check the error before retrying.
 
 <details>
 <summary>What’s a token, and why are there two percentages?</summary>
@@ -129,7 +141,7 @@ Your weekly allowance fell from 81% to 73% across the account. Garden planner’
 
 ## Install on your Mac
 
-**[Download wtftokens for Mac ↓](https://github.com/wtftokens/wtftokens/releases/download/v0.1.0-beta.9/wtftokens-0.1.0-beta.9-arm64.dmg)** · [Release notes](https://github.com/wtftokens/wtftokens/releases/tag/v0.1.0-beta.9)
+**[Download wtftokens for Mac ↓](https://github.com/wtftokens/wtftokens/releases/download/v0.1.0-beta.10/wtftokens-0.1.0-beta.10-arm64.dmg)** · [Release notes](https://github.com/wtftokens/wtftokens/releases/tag/v0.1.0-beta.10)
 
 Download the **.dmg** file. You can skip the source code files. You’ll need a Mac with an **Apple M-series chip** and **macOS 14 Sonoma or later**. Check both under **Apple menu → About This Mac**.
 

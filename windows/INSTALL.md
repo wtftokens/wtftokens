@@ -2,7 +2,7 @@
 
 **Windows 11 x64 · Free beta · Unsigned**
 
-[Download the Windows installer](https://github.com/wtftokens/wtftokens/releases/download/windows-v0.1.0-beta.9/{{FILE}}).
+[Download the Windows installer](https://github.com/wtftokens/wtftokens/releases/download/windows-v0.1.0-beta.10/{{FILE}}).
 Save it in Downloads. Open a local Codex or Claude Code chat on the PC
 and paste the whole box below. If Windows blocks the app, stop and leave
 your security settings on. No administrator password is needed.

@@ -1,13 +1,29 @@
 # wtftokens for Windows
 
-[**Install the Windows 11 x64 beta**](GET-STARTED.md) · [Release notes](https://github.com/wtftokens/wtftokens/releases/tag/windows-v0.1.0-beta.9)
+[**Install the Windows 11 x64 beta**](GET-STARTED.md) · [Release notes](https://github.com/wtftokens/wtftokens/releases/tag/windows-v0.1.0-beta.10)
 
 The installer is unsigned. If Windows blocks it, stop and leave security
 settings on. This beta has no automatic updater. Please [report a problem](https://github.com/wtftokens/wtftokens/issues)
 with your Windows version and what happened. Omit chat names, paths and logs.
 
 The W opens a dashboard for Codex and Claude Code sessions saved under
-your Windows account. Choose Today or 7 days to compare chats and helpers.
+your Windows account.
+
+### Explore Beta 10
+
+Open the W and pick Codex or Claude Code. Select the forecast to see
+your daily pace and how much you can use each day before the reset.
+
+- **Usage by chat** starts with the last hour. Switch to Today, Yesterday
+  or All time. Select a chat for more detail and **Open chat** where available.
+- **Weekly comparison** compares the last seven days with the previous seven.
+  Select **How we count** for the amount your chats handed off to helpers.
+- **Spikes and retries** shows bursts of activity and repeated failures.
+  For Claude Code, look for **Usage spikes**. A burst can be normal for a big task.
+
+Use **Back** to return to the overview. **Settings** includes **Disconnect**
+when Claude Code is connected.
+
 The amounts exclude reused text. They measure local work, not your bill.
 WSL-only sessions and browser-only chats aren't imported automatically.
 
@@ -109,9 +125,17 @@ Use a clean Windows account for each assistant. Keep SmartScreen enabled.
 6. Try sign-in on and off. Confirm Quit stops the watcher and a second
    installer leaves existing files intact. Recheck after restarting.
 
+## Update from Beta 9
+
+The installer protects existing copies. If you connected Claude, disconnect
+first. Follow [Remove wtftokens](#remove-wtftokens) below, then
+[install Beta 10](GET-STARTED.md). Reconnect Claude and turn sign-in back
+on if you used them. Disconnecting clears saved Claude limit readings.
+Your original chats stay in Codex and Claude Code.
+
 ## Remove wtftokens
 
-In Claude Code’s tab choose **Disconnect** if connected.
+If connected, choose **Disconnect** on the Claude Code tab in Beta 9 or in **Settings** in Beta 10.
 Turn off **Open at sign-in**, save, and select **Settings → Quit**.
 In Start, right-click wtftokens and choose **Open file location** to
 remove its shortcut. In File Explorer go to

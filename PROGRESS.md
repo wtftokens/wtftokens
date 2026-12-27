@@ -244,3 +244,93 @@ links and prompts are pinned to their respective Beta 9 releases.
 Published at https://wtftokens.github.io/wtftokens/ with HTTPS. Install
 with AI is the primary action. Both setup paths share a platform selector,
 and Windows includes its required installer link before the prompt.
+
+## Weekly activity comparison (local, unreleased)
+
+Mac usage and the Windows tray compare rolling seven-day periods for
+both providers in one Rust pass. The comparison separates helper work,
+shows the earlier total for current chats and flags incomplete records.
+No additional credentials or local history store.
+
+Verified both providers against fourteen separate 24-hour reports per
+provider at a fixed cutoff. Both weekly totals and helper subtotals
+matched. Both histories flagged incomplete records. The short baseline
+suppressed the relative percentage for one provider. No private data
+was added to the fixtures.
+
+Passed formatting, Clippy, 54 Rust tests (including the opt-in synthetic replay),
+CLI, update, reference, watch, menu, smart alert and terminal checks,
+offline dependency audit and deny checks, Swift preview checks, and
+synthetic light and dark weekly renders. The Windows Release cross-build
+and portable .NET checks against the Rust engine passed on Mac. Native
+Windows interaction and packaged app installation remain unverified.
+
+## Compact Mac popup (unreleased)
+
+The main view now opens chat usage, the weekly comparison and usage
+spikes directly. Forecast detail, prior chat totals and counting notes
+expand on demand. Stale readings, partial data and projected early
+exhaustion stay visible. Refresh moved to the footer. The More menu
+contains feedback and Quit.
+
+The overview is 494 points high instead of 612 with no alert present.
+Reviewed synthetic SwiftUI previews and ran the seven preview checks,
+including direct weekly navigation and returning to Today. The installed
+app still uses the previous layout. Live popover resizing and interaction
+with the More menu remain unverified. Windows is unchanged by this pass.
+
+## Windows compact tray preview (local only)
+
+The W now opens a compact allowance card and three destinations for both
+providers. Chat usage starts with the last hour. Weekly comparison and
+spike review have dedicated views. Expanded rows survive timed refreshes
+and clear when switching providers or closing the menu. Live engine
+warnings drive Check now. Claude disconnect is also available in Settings.
+
+Built the WPF tray and cross-compiled a fresh x64 Rust engine in an
+isolated QA directory. The local installer passed PE, resources, licenses
+and Install with AI digest checks. The preview still uses the beta.9
+filename and has a different digest. Keep it separate from release assets.
+The .NET checks passed against the native Rust engine with synthetic
+profiles, including date boundaries, weekly history, peaks, private names,
+forecasting, alerts, Away Mode and links. Rust passed 53 tests with one
+opt-in replay ignored. Formatting, Clippy, the guide's Python checks and
+offline audit and deny checks passed using cached advisories.
+
+Extended the Windows desktop script and matched its 22 button labels to
+source. No Windows desktop was available on this Mac. Actual installation,
+tray interaction, keyboard focus, scaling and banner delivery remain
+unverified for this build. No CI run, push or release.
+
+## Compact Windows desktop acceptance (unreleased)
+
+Private Windows Server 2025 run 7 passed in 4m11s. Verified the run
+matched the staged QA commit and retained zero artifacts. The billing
+summary increased by five Windows minutes, fully discounted, with zero
+net charges. No public push or release.
+
+Extended desktop automation with a synthetic named Claude chat and
+two weeks of data. Exercised the daily guide, empty last hour, yesterday,
+expanded chat after refresh, weekly totals and prior chat amount, spike
+review, and disconnect. The installed desktop workflow also passed Codex
+navigation, notifications, setup, preferences, shutdown and relaunch.
+All 50 Windows Rust tests including synthetic replay passed alongside
+the package, provider, watcher, formatting and Clippy checks.
+
+No application fix was required. The test checks that Open chat appears
+without launching an external client. Windows 11 SmartScreen, display
+scaling, visual polish and live provider handoffs remain unverified.
+
+## Beta 10 release candidate
+
+Mac build 13 passed the seven synthetic preview checks and local DMG
+verification. The Windows x64 MSVC candidate passed private run 8,
+including the installed desktop walkthrough. Both are manual prereleases.
+The Mac build is ad hoc signed and the Windows installer is unsigned.
+
+Refreshed the Mac screenshots with synthetic readings. The website
+preview supports both providers, weekly comparisons, chats and spikes.
+Checked navigation, copy and install dialogs on four Chromium and two
+WebKit configurations. The older demo still illustrates alerts, Away
+Mode and forecasts. No live user data was used. A clean physical device
+upgrade and actual SmartScreen or Gatekeeper decisions remain untested.

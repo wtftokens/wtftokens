@@ -6,8 +6,8 @@
 <title>wtftokens — See where your Codex and Claude Code usage went</title>
 <meta name="description" content="Catch busy chats, check what ran while you were away and see if your allowance will last. Free, open-source usage monitor for Mac and Windows.">
 <link rel="icon" href="site/icon.png">
-<link rel="stylesheet" href="site/style.css?v=2">
-<script defer src="site/app.js?v=2"></script>
+<link rel="stylesheet" href="site/style.css?v=10">
+<script defer src="site/app.js?v=10"></script>
 </head>
 <body>
 <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -18,6 +18,8 @@
 <symbol id="bell" viewBox="0 0 24 24"><path d="M5 10a7 7 0 0 1 14 0c0 7 3 6 2 8H3c-1-2 2-1 2-8M10 21q2 2 4 0"/></symbol>
 <symbol id="moon" viewBox="0 0 24 24"><path d="M21 14A9.5 9.5 0 1 1 10 3a8.5 8.5 0 0 0 11 11Z"/></symbol>
 <symbol id="chart" viewBox="0 0 24 24"><path d="m2 18 7-7 4 4 9-10m-7 0h7v7"/></symbol>
+<symbol id="chatIcon" viewBox="0 0 24 24"><path d="M5 4h14q2 0 2 2v9q0 2-2 2H9l-6 4V6q0-2 2-2Z M8 9h8m-8 4h5"/></symbol>
+<symbol id="pulse" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></symbol>
 <symbol id="lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></symbol>
 <symbol id="arrow" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
 <symbol id="play" viewBox="0 0 24 24"><path d="M7 4.5 20 12 7 19.5Z" fill="currentColor"/></symbol>
@@ -35,7 +37,7 @@
 <div class="pitch">
 <div class="eyebrow"><i></i>Free &amp; open source · Mac &amp; Windows</div>
 <h1>Where did my<br><span>tokens go?</span></h1>
-<p>See which Codex and Claude Code chats are using your quota. Get a heads-up before you run out.</p>
+<p>See which Codex and Claude Code chats used the most tokens, compare this week with last week, and get a heads-up before you run out.</p>
 <div class="actions">
 <a class="btn" data-setup="ai" href="https://github.com/wtftokens/wtftokens#install-with-ai"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4Q11 13 19 14Q11 15 10 23Q9 15 1 14Q9 13 10 4Z" fill="currentColor"/><path d="M19 1V8M15.5 4.5H22.5"/></svg>Install with AI</a>
 <a class="btn secondary" data-setup="manual" href="https://github.com/wtftokens/wtftokens/releases"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>Download</a>
@@ -46,11 +48,15 @@
 <div class="panel">
 <div class="bar"><svg><use href="#w"/></svg>wtftokens<svg><use href="#bell"/></svg><svg><use href="#gear"/></svg></div>
 <div class="tabs"><button aria-pressed="true">Codex</button><button aria-pressed="false">Claude Code</button></div>
-<div class="quota"><small>Weekly allowance</small><div><b id="percent">73%</b> left <span id="reset">Resets in 3d 17h</span></div><div class="meter"><i></i></div><div class="five"><strong>5 hours</strong><span id="short">39% left</span></div></div>
-<div class="list"><strong>Where did my usage go?</strong><span>Today</span></div>
-<div class="row"><i></i><span>Garden planner</span><b>65K</b></div>
-<div class="row"><i></i><span>Website redesign</span><b>24K</b></div>
-<div class="row"><i></i><span>Weekly report</span><b>11K</b></div>
+<div class="sample"><div id="overview"><div class="quota"><small>Weekly allowance</small><div><b id="percent">73%</b> left <span id="reset">Resets in 3d 17h</span></div><div class="meter"><i></i></div><div id="pace">May run out in 3 days</div><div class="five"><strong>5 hours</strong><span id="short">39% left</span></div></div>
+<button class="route" data-view="chats"><svg><use href="#chatIcon"/></svg>Usage by chat</button>
+<button class="route" data-view="week"><svg><use href="#chart"/></svg>Weekly comparison</button>
+<button class="route" data-view="spikes"><svg><use href="#pulse"/></svg><span id="spikes">Spikes and retries</span></button>
+</div>
+<div id="detail" hidden>
+<button id="back">‹ &nbsp; Overview</button>
+<div aria-live="polite" id="sampleContent"></div>
+</div></div>
 </div>
 <a class="alert" href="#demo" title="Watch the alert demo"><svg><use href="#w"/></svg><div><strong id="chat">Codex · Garden planner</strong><span id="spike">Above usual · 65K tokens in 5 min</span></div><svg><use href="#arrow"/></svg></a>
 </div>
@@ -103,6 +109,11 @@
   <a href="https://github.com/wtftokens/wtftokens/blob/main/PRIVACY.md">How wtftokens handles your data ↗</a>
 </details>
 <details>
+  <summary>Did I use more tokens this week?</summary>
+  <p>Open <strong>W → Weekly comparison</strong>. The two bars show the last seven days and the seven before that. Expand a chat to see what changed. Work a chat passed to a helper is included in that chat’s total.</p>
+  <p>These totals count new tokens recorded on this computer. Your plan may count usage differently. If there’s too little history, you’ll see the totals without a percentage change.</p>
+</details>
+<details>
   <summary>Why is my usage missing or different?</summary>
   <p>Try sending a message in Codex or Claude Code on this computer. Wait for a reply, then open the <strong>W</strong> and refresh.</p>
   <p>Chats from a browser or another device may be missing. The numbers help you compare chats. Check your plan for the official amount you have left.</p>
@@ -118,8 +129,13 @@
   <p>When you’re back, open <strong>Alerts</strong> to see what ran and whether anything needs your attention.</p>
 </details>
 <details>
+  <summary>How do I update an older beta?</summary>
+  <p><strong>Mac</strong> — Quit wtftokens from the W menu, download the new disk image and replace the old app in Applications.</p>
+  <p><strong>Windows</strong> — The installer leaves existing copies alone. Follow the <a href="https://github.com/wtftokens/wtftokens/blob/main/windows/README.md#update-from-beta-9">Windows upgrade steps</a> before installing.</p>
+</details>
+<details>
   <summary>My computer blocked the install. What should I do?</summary>
-  <p><strong>Mac</strong> — Apple hasn’t verified this beta. If you see a warning about the developer, <a href="https://github.com/wtftokens/wtftokens/blob/v0.1.0-beta.9/docs/FIRST-LAUNCH.md">compare it with these screenshots ↗</a>. If your Mac reports damage or malware, stop and leave the app closed.</p>
+  <p><strong>Mac</strong> — Apple hasn’t verified this beta. If you see a warning about the developer, <a href="https://github.com/wtftokens/wtftokens/blob/v0.1.0-beta.10/docs/FIRST-LAUNCH.md">compare it with these screenshots ↗</a>. If your Mac reports damage or malware, stop and leave the app closed.</p>
   <p><strong>Windows</strong> — This beta doesn’t have a verified publisher. If Windows blocks it, stop and leave your security settings on.</p>
   <p>Never share your password in a chat.</p>
 </details>
