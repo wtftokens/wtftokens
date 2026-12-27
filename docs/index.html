@@ -6,8 +6,8 @@
 <title>wtftokens — See where your Codex and Claude Code usage went</title>
 <meta name="description" content="Catch busy chats, check what ran while you were away and see if your allowance will last. Free, open-source usage monitor for Mac and Windows.">
 <link rel="icon" href="site/icon.png">
-<link rel="stylesheet" href="site/style.css?v=10">
-<script defer src="site/app.js?v=10"></script>
+<link rel="stylesheet" href="site/style.css?v=11">
+<script defer src="site/app.js?v=11"></script>
 </head>
 <body>
 <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -37,7 +37,7 @@
 <div class="pitch">
 <div class="eyebrow"><i></i>Free &amp; open source · Mac &amp; Windows</div>
 <h1>Where did my<br><span>tokens go?</span></h1>
-<p>See which Codex and Claude Code chats used the most tokens, compare this week with last week, and get a heads-up before you run out.</p>
+<p>See where your Codex and Claude Code usage went. Set a budget for one chat and get a heads-up when it reaches the limit.</p>
 <div class="actions">
 <a class="btn" data-setup="ai" href="https://github.com/wtftokens/wtftokens#install-with-ai"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4Q11 13 19 14Q11 15 10 23Q9 15 1 14Q9 13 10 4Z" fill="currentColor"/><path d="M19 1V8M15.5 4.5H22.5"/></svg>Install with AI</a>
 <a class="btn secondary" data-setup="manual" href="https://github.com/wtftokens/wtftokens/releases"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>Download</a>
@@ -67,6 +67,21 @@
 <article><svg><use href="#moon"/></svg><h3>Away Mode</h3><p>See which chats kept running while you were away.</p></article>
 <article><svg><use href="#chart"/></svg><h3>Usage forecasts</h3><p>Check if your weekly allowance will last until reset.</p></article>
 <article><svg><use href="#lock"/></svg><h3>Private by design</h3><p>Your chat history stays on your computer. No sign-up needed.</p></article>
+</section>
+<section id="budgets" class="wrap" aria-labelledby="budget-heading">
+<div><div class="eyebrow">New in Beta 11 · Session budgets</div>
+<h2 id="budget-heading">Give one chat a budget.</h2>
+<p>Open <strong>Usage by chat</strong> and pick 5% for one chat. With chat alerts on, you’ll see a banner and hear a chime when it uses that much of your weekly allowance.</p>
+<p>Try the two modes on this sample chat. Imagine it used half its budget in the last five minutes.</p></div>
+<div class="budget-example">
+<div class="budget-switch" role="group" aria-label="Preview a budget mode">
+<button type="button" aria-pressed="true" data-mode="shadow">Shadow</button>
+<button type="button" aria-pressed="false" data-mode="auto">Autonomous</button>
+</div>
+<div class="budget-banner"><svg aria-hidden="true"><use href="#w"/></svg><div><strong>Codex · Garden planner</strong><br><span>5% budget reached</span> · Estimate only</div></div>
+<div aria-live="polite" id="mode-copy">Only you get the alert. Open the chat to check on it or let it keep working.</div>
+<small>Sample alert · Neither mode stops the chat.</small>
+</div>
 </section>
 <section id="demo" class="wrap">
 <div><div class="eyebrow">Product demo · 19 seconds</div><h2>See it in action.</h2>
@@ -109,6 +124,22 @@
   <a href="https://github.com/wtftokens/wtftokens/blob/main/PRIVACY.md">How wtftokens handles your data ↗</a>
 </details>
 <details>
+  <summary>What happens if a chat goes over budget?</summary>
+  <p>A 5% budget means five points of your full weekly limit, starting when you set the budget. Turn on chat alerts to hear a chime and see which chat reached it. You can remove the budget anytime. Otherwise it stays until your weekly reset.</p>
+  <p>Shadow is the default. In <strong>Settings → Session budgets</strong>, enabling Autonomous adds two local commands for the provider you choose. They receive events across that provider’s chats. Restart that app. In Codex, open <strong>Settings → Hooks</strong> to review both commands. Only the chat that reaches its budget can get the reminder, once, at the next supported action. It may not appear in the conversation, and the AI can still use more.</p>
+  <p>The estimate includes helpers and skips periods shared by multiple chats. Readings can arrive late. For Claude Code, connect weekly usage first.</p>
+</details>
+<details>
+  <summary>What if a chat uses its budget really fast?</summary>
+  <p>If the chat spends at least half its budget in the five minutes before it reaches the limit, Autonomous asks the AI to finish the essentials and tests first. For a 5% budget, that’s 2.5 percentage points of your weekly allowance.</p>
+  <p>The chat can keep working. Repeated failures only alert you. They don’t send the AI another message.</p>
+</details>
+<details>
+  <summary>Will my budget survive an update?</summary>
+  <p>Yes. Your budget stays on this computer through restarts and updates until the saved weekly reset. We fixed a bug that could clear it when the usage meter dipped. If the meter falls from 44% to 43% and returns to 44%, nothing extra counts.</p>
+  <p>If an earlier build already lost a budget, set it again in <strong>Usage by chat</strong>.</p>
+</details>
+<details>
   <summary>Did I use more tokens this week?</summary>
   <p>Open <strong>W → Weekly comparison</strong>. The two bars show the last seven days and the seven before that. Expand a chat to see what changed. Work a chat passed to a helper is included in that chat’s total.</p>
   <p>These totals count new tokens recorded on this computer. Your plan may count usage differently. If there’s too little history, you’ll see the totals without a percentage change.</p>
@@ -131,11 +162,11 @@
 <details>
   <summary>How do I update an older beta?</summary>
   <p><strong>Mac</strong> — Quit wtftokens from the W menu, download the new disk image and replace the old app in Applications.</p>
-  <p><strong>Windows</strong> — The installer leaves existing copies alone. Follow the <a href="https://github.com/wtftokens/wtftokens/blob/main/windows/README.md#update-from-beta-9">Windows upgrade steps</a> before installing.</p>
+  <p><strong>Windows</strong> — The installer leaves existing copies alone. Follow the <a href="https://github.com/wtftokens/wtftokens/blob/main/windows/README.md#update-wtftokens">Windows upgrade steps</a> before installing.</p>
 </details>
 <details>
   <summary>My computer blocked the install. What should I do?</summary>
-  <p><strong>Mac</strong> — Apple hasn’t verified this beta. If you see a warning about the developer, <a href="https://github.com/wtftokens/wtftokens/blob/v0.1.0-beta.10/docs/FIRST-LAUNCH.md">compare it with these screenshots ↗</a>. If your Mac reports damage or malware, stop and leave the app closed.</p>
+  <p><strong>Mac</strong> — Apple hasn’t verified this beta. If you see a warning about the developer, <a href="https://github.com/wtftokens/wtftokens/blob/v0.1.0-beta.11/docs/FIRST-LAUNCH.md">compare it with these screenshots ↗</a>. If your Mac reports damage or malware, stop and leave the app closed.</p>
   <p><strong>Windows</strong> — This beta doesn’t have a verified publisher. If Windows blocks it, stop and leave your security settings on.</p>
   <p>Never share your password in a chat.</p>
 </details>

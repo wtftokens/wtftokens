@@ -144,3 +144,18 @@ article p{font-size:14px}h3{font-size:17px}footer{gap:14px;font-size:13px}footer
 #switch{font-size:15px}
 #download[hidden]{display:none}
 @media(max-width:380px){.pitch .eyebrow{font-size:10px;letter-spacing:.08em}}
+
+#budgets{border-top:1px solid var(--rule);display:grid;grid-template-columns:1fr 1fr;gap:7%;align-items:center;padding:84px 0}
+#budgets h2{margin:16px 0 22px}
+#budgets p{color:#bbb;max-width:44ch}
+.budget-example{background:linear-gradient(140deg,#1e1e1e,#0d0d0d);border:1px solid #343434;border-radius:24px;padding:clamp(18px,3vw,36px)}
+.budget-switch{display:flex;gap:4px;border-radius:13px;padding:4px;background:#080808}
+.budget-switch button{flex:1;border-radius:9px;padding:10px 3px;font-size:14px;color:#aaa;font-weight:600}
+.budget-switch button[aria-pressed=true]{background:linear-gradient(#fff,#ccc);color:#111}
+.budget-banner{display:flex;align-items:center;gap:14px;padding:18px 14px;border:1px solid #555;border-radius:16px;background:linear-gradient(110deg,#111,#343434);margin:26px 0 18px;font-size:14px}
+.budget-banner svg{width:38px;height:38px;color:#111;padding:7px;background:linear-gradient(#fff,#aaa);border-radius:11px}
+.budget-banner span{color:#ff8888;font-weight:600}
+#mode-copy{min-height:4.5em;color:#eee}
+.budget-example small{display:block;color:#aaa;margin-top:12px}
+@media(max-width:860px){#budgets{grid-template-columns:1fr;gap:22px;padding:54px 0}}
+@media(max-width:430px){.budget-banner{font-size:13px;gap:8px;padding:14px 8px}.budget-banner svg{width:30px;height:30px}#mode-copy{font-size:15px}}

@@ -8,7 +8,7 @@ checkouts and uncommitted changes alone.
 
 ## Public beta • manual download
 
-Prepare Beta 10 as a **prerelease** for Apple silicon. The installer
+Prepare Beta 11 as a **prerelease** for Apple silicon. The installer
 does not require the Sparkle signing key. A prerelease is not served by
 the current latest-release update channel. Older installations can use
 the DMG. Keep regular updates separate.
@@ -24,9 +24,9 @@ the DMG. Keep regular updates separate.
    first launch, the W, preview bar, local chat discovery and quitting.
    Confirm an upgrade keeps settings. Do not distribute until reviewed.
 3. After explicit approval and green CI on the candidate, use tag
-   `v0.1.0-beta.10` at the tested commit, mark the release as a prerelease
-   and use [the release notes](releases/beta-10.md). Attach only
-   `wtftokens-0.1.0-beta.10-arm64.dmg` and its `.dmg.sha256` file.
+   `v0.1.0-beta.11` at the tested commit, mark the release as a prerelease
+   and use [the release notes](releases/beta-11.md). Attach only
+   `wtftokens-0.1.0-beta.11-arm64.dmg` and its `.dmg.sha256` file.
    Never include older feeds, signing tools or the whole build folder.
 4. Once public, verify the direct link while signed out. Compare the
    downloaded checksum and the tagged INSTALL.md. Remove the prelaunch

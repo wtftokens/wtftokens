@@ -14,6 +14,7 @@
   <a href="#install-with-ai"><strong>Install with AI</strong></a> ·
   <a href="windows/GET-STARTED.md">Windows 11</a> ·
   <a href="#install-on-your-mac">Mac manual install</a> ·
+  <a href="#session-budgets">Session budgets</a> ·
   <a href="#weekly-comparison">Weekly comparison</a> ·
   <a href="#catch-a-spike-while-you-work">Alerts</a> ·
   <a href="#away-mode">Away Mode</a> ·
@@ -22,15 +23,15 @@
   <a href="PRIVACY.md">Privacy</a>
 </p>
 
-**New in Beta 10** · Open the W for a quick look at what’s left. Choose [Weekly comparison](#weekly-comparison) to see which chats changed the most.
+**New in Beta 11** · [Give a chat a weekly budget](#session-budgets). Get an alert yourself or ask wtftokens to remind the AI once, too. Your budget now stays put when the usage meter dips.
 
 ## Install with AI
 
-Already using Beta 9? On Mac, quit wtftokens and [replace the app](#install-on-your-mac). On Windows, follow the [upgrade steps](windows/README.md#update-from-beta-9).
+Updating from an earlier beta? On Mac, quit wtftokens and [replace the app](#install-on-your-mac). On Windows, follow the [upgrade steps](windows/README.md#update-wtftokens).
 
 | Choose your computer | Free beta |
 | --- | --- |
-| **Windows 11 · x64** | [Download the installer](https://github.com/wtftokens/wtftokens/releases/download/windows-v0.1.0-beta.10/wtftokens-0.1.0-beta.10-windows-x64-setup.exe) · [Copy the Windows AI prompt](windows/GET-STARTED.md) |
+| **Windows 11 · x64** | [Download the installer](https://github.com/wtftokens/wtftokens/releases/download/windows-v0.1.0-beta.11/wtftokens-0.1.0-beta.11-windows-x64-setup.exe) · [Copy the Windows AI prompt](windows/GET-STARTED.md) |
 | **Apple M-series Mac · macOS 14+** | [Copy the Mac AI prompt](#mac-installation) · [Install manually](#install-on-your-mac) |
 
 **On Windows**, save the installer in Downloads, then paste the [Windows prompt](windows/GET-STARTED.md) into Codex or Claude Code. The assistant checks the file before asking to open it. This beta is unsigned. If Windows blocks it, stop and leave security settings on.
@@ -42,16 +43,16 @@ After setup, look for **W** near the clock or under the up arrow. Turn on alerts
 Open **Claude Code** or **Codex** on your Mac. Copy the whole box below into a new chat. The assistant needs access to local files.
 
 ```text
-Install wtftokens Beta 10 on this Mac. Follow the attached INSTALL.md or
-https://github.com/wtftokens/wtftokens/blob/v0.1.0-beta.10/INSTALL.md
+Install wtftokens Beta 11 on this Mac. Follow the attached INSTALL.md or
+https://github.com/wtftokens/wtftokens/blob/v0.1.0-beta.11/INSTALL.md
 Use only the official Mac installer. Verify its SHA-256 before opening it:
-3f0d67fcda7c5449faa37cca0f6e59f9b6c545f856e2f2cac965bc87632ff102
+25b9b72c122c9eb284da242fbf293c899149a84529d4e871bf68620a9f24bf10
 Stop if anything is missing, fails verification, or is already installed.
 Keep Mac security and my settings intact. Let me handle any prompts.
 Explain what you did and where to click next in simple terms.
 If Apple can't verify the app or you can't confirm it opened, include
 this exact clickable Markdown link in your reply, outside any code block.
-[See the Mac warning screenshots](https://github.com/wtftokens/wtftokens/blob/v0.1.0-beta.10/docs/FIRST-LAUNCH.md#2-read-the-warning-and-click-done)
+[See the Mac warning screenshots](https://github.com/wtftokens/wtftokens/blob/v0.1.0-beta.11/docs/FIRST-LAUNCH.md#2-read-the-warning-and-click-done)
 If macOS reports damage or malware, skip the link and tell me to stop.
 ```
 
@@ -76,6 +77,25 @@ On Mac or Windows, open **W → Codex or Claude Code → Weekly comparison**. Co
 
 The bars count new tokens recorded on this computer. Helpers are already included in their parent chat. Your plan can count usage differently. With too little history, you’ll see recorded totals without a percentage change.
 
+## Session budgets
+
+Want a heads-up if one chat uses 5% of your week? Open **W → Usage by chat**, expand the chat and choose **5%**. If you have 70% left, that gives this chat five percentage points of the full weekly allowance. Counting starts when you set the budget.
+
+**Your budget stays put.** Restarting the computer or updating wtftokens keeps the budget until the saved weekly reset, unless you remove it. If the weekly meter goes from 44% down to 43% and back to 44%, the budget stays active and that rebound adds nothing. If a previous build lost a budget, set it again once.
+
+Choose a mode for Codex or Claude Code under **Settings → Session budgets**.
+
+| Mode | When a chat reaches its budget |
+| --- | --- |
+| **Shadow** (default) | With chat alerts on, a banner and chime let you know. Click the banner to open the chat. The AI receives nothing. |
+| **Autonomous** | The same alert settings apply. The next supported tool result or prompt also gives the AI one reminder to keep the remaining work concise and avoid unnecessary retries. |
+
+**Rapid budget reminders.** If a chat uses at least half its budget in the five minutes before it hits the limit, Autonomous asks the AI to finish essential work and tests first. For a 5% budget, that means at least 2.5 percentage points of your weekly allowance. Repeated failures only alert you.
+
+Neither mode stops work or guarantees a hard cap. The estimate includes helpers and leaves out intervals shared by multiple chats. Late or missing readings can affect it. Claude Code needs **Connect** for weekly readings.
+
+Autonomous adds two local hooks for the provider you choose. They receive events across its chats and only return a reminder to the matching budgeted chat. Restart Codex or Claude Code after enabling it. In Codex, review the two wtftokens commands in **Settings → Hooks** or `/hooks` before trusting them. The reminder may be invisible in the transcript. It uses the next supported event, so an idle chat gets no new turn. Switch back to **Shadow** before uninstalling. [Privacy and settings](PRIVACY.md#weekly-chat-budgets)
+
 ## Catch a spike while you work
 
 <p align="center"><img src="docs/images/alerts.png" width="402" alt="Two example banners. Garden planner used 65K tokens in five minutes. In a separate example, the five-hour allowance fell seven points with no matching work on this Mac."></p>
@@ -88,7 +108,7 @@ An alert appears under the W for ten seconds. What you do next depends on what i
 | **No matching work** | Your allowance fell while this Mac looked idle. Another device or a gap in the records could explain it. | Click **Review usage** to see what was active during the drop. |
 | **Weekly · 10% left** | You reached the reminder you chose for this app. | Check the reset time before starting another big task. |
 
-**Try it now.** Open **W → Settings → Preview bar** to see a sample alert. Under **Heavy chat or helper use**, turn on **Smart alerts** so wtftokens can learn what’s typical for you. Enable **Include Claude Code** to monitor both apps. **Unexplained drops** also needs a limit reminder turned on for the window you want to watch.
+**Try it now.** Open **W → Settings → Preview bar** to see a sample alert. Under **Chat budgets and heavy usage**, turn on **Smart alerts** so wtftokens can learn what’s typical for you. Enable **Include Claude Code** to monitor both apps. **Unexplained drops** also needs a limit reminder turned on for the window you want to watch.
 
 ## Away Mode
 
@@ -141,7 +161,7 @@ Your weekly allowance fell from 81% to 73% across the account. Garden planner’
 
 ## Install on your Mac
 
-**[Download wtftokens for Mac ↓](https://github.com/wtftokens/wtftokens/releases/download/v0.1.0-beta.10/wtftokens-0.1.0-beta.10-arm64.dmg)** · [Release notes](https://github.com/wtftokens/wtftokens/releases/tag/v0.1.0-beta.10)
+**[Download wtftokens for Mac ↓](https://github.com/wtftokens/wtftokens/releases/download/v0.1.0-beta.11/wtftokens-0.1.0-beta.11-arm64.dmg)** · [Release notes](https://github.com/wtftokens/wtftokens/releases/tag/v0.1.0-beta.11)
 
 Download the **.dmg** file. You can skip the source code files. You’ll need a Mac with an **Apple M-series chip** and **macOS 14 Sonoma or later**. Check both under **Apple menu → About This Mac**.
 

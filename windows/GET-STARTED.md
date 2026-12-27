@@ -2,16 +2,16 @@
 
 **Windows 11 x64 · Free beta · Unsigned**
 
-[Download the Windows installer](https://github.com/wtftokens/wtftokens/releases/download/windows-v0.1.0-beta.10/wtftokens-0.1.0-beta.10-windows-x64-setup.exe).
+[Download the Windows installer](https://github.com/wtftokens/wtftokens/releases/download/windows-v0.1.0-beta.11/wtftokens-0.1.0-beta.11-windows-x64-setup.exe).
 Save it in Downloads. Open a local Codex or Claude Code chat on the PC
 and paste the whole box below. If Windows blocks the app, stop and leave
 your security settings on. No administrator password is needed.
 
 ```text
 Help me install wtftokens on Windows. Use only the local installer
-wtftokens-0.1.0-beta.10-windows-x64-setup.exe
+wtftokens-0.1.0-beta.11-windows-x64-setup.exe
 Expected SHA-256
-db9f69c5b6ffcc45a12502f363a2c51f6c5b8bc273eb967deab512db4152dd81
+3c1fcb2d567ad1968265bfd258902803ebe54ee4377a2e508a7a3ed217a16039
 
 Check that this PC runs Windows 11 x64. Stop if wtftokens is already
 running, present in Start, or installed under LocalAppData\Programs\wtftokens

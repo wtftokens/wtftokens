@@ -119,23 +119,23 @@ video.ontimeupdate = () => chapters.forEach((btn, i) => {
 });
 
 const repo = 'https://github.com/wtftokens/wtftokens';
-const macGuide = repo+'/blob/v0.1.0-beta.10/docs/FIRST-LAUNCH.md';
+const macGuide = repo+'/blob/v0.1.0-beta.11/docs/FIRST-LAUNCH.md';
 const platforms = {
   mac: {
     title: 'Mac', requirements: 'Apple M-series chip · macOS 14 or newer',
-    file: '/releases/download/v0.1.0-beta.10/wtftokens-0.1.0-beta.10-arm64.dmg',
+    file: '/releases/download/v0.1.0-beta.11/wtftokens-0.1.0-beta.11-arm64.dmg',
     warning: 'Apple hasn’t notarized this beta. If macOS can’t verify it, see the <a href="'+macGuide+'">first-launch screenshots</a>. Stop if you see a damage or malware warning.',
     ai: 'Copy the prompt below and paste it into Codex or Claude Code on your Mac. Your assistant will check the download and guide you through setup.',
     steps: ['Open the downloaded .dmg file.', 'Drag wtftokens into Applications and eject the disk image.', 'Open wtftokens from Applications, choose your settings and click Open my menu. Look for W near the clock.'],
-    prompt: "Install wtftokens Beta 10 on this Mac. Follow the attached INSTALL.md or\nhttps://github.com/wtftokens/wtftokens/blob/v0.1.0-beta.10/INSTALL.md\nUse only the official Mac installer. Verify its SHA-256 before opening it:\n3f0d67fcda7c5449faa37cca0f6e59f9b6c545f856e2f2cac965bc87632ff102\nStop if anything is missing, fails verification, or is already installed.\nKeep Mac security and my settings intact. Let me handle any prompts.\nExplain what you did and where to click next in simple terms.\nIf Apple can't verify the app or you can't confirm it opened, include\nthis exact clickable Markdown link in your reply, outside any code block.\n[See the Mac warning screenshots](https://github.com/wtftokens/wtftokens/blob/v0.1.0-beta.10/docs/FIRST-LAUNCH.md#2-read-the-warning-and-click-done)\nIf macOS reports damage or malware, skip the link and tell me to stop."
+    prompt: "Install wtftokens Beta 11 on this Mac. Follow the attached INSTALL.md or\nhttps://github.com/wtftokens/wtftokens/blob/v0.1.0-beta.11/INSTALL.md\nUse only the official Mac installer. Verify its SHA-256 before opening it:\n25b9b72c122c9eb284da242fbf293c899149a84529d4e871bf68620a9f24bf10\nStop if anything is missing, fails verification, or is already installed.\nKeep Mac security and my settings intact. Let me handle any prompts.\nExplain what you did and where to click next in simple terms.\nIf Apple can't verify the app or you can't confirm it opened, include\nthis exact clickable Markdown link in your reply, outside any code block.\n[See the Mac warning screenshots](https://github.com/wtftokens/wtftokens/blob/v0.1.0-beta.11/docs/FIRST-LAUNCH.md#2-read-the-warning-and-click-done)\nIf macOS reports damage or malware, skip the link and tell me to stop."
   },
   windows: {
     title: 'Windows', requirements: 'Windows 11 · x64',
-    file: '/releases/download/windows-v0.1.0-beta.10/wtftokens-0.1.0-beta.10-windows-x64-setup.exe',
+    file: '/releases/download/windows-v0.1.0-beta.11/wtftokens-0.1.0-beta.11-windows-x64-setup.exe',
     warning: 'This beta is unsigned. If Windows blocks the installer, stop and leave security settings on.',
     ai: ' in Downloads. Then copy the prompt below and paste it into Codex or Claude Code on your PC to check the file before opening it.',
     steps: ['Open the downloaded setup.exe and click Install wtftokens.', 'Choose your settings, then click Open my menu.', 'Look for W beside the clock or under the up arrow.'],
-    prompt: "Help me install wtftokens on Windows. Use only the local installer\nwtftokens-0.1.0-beta.10-windows-x64-setup.exe\nExpected SHA-256\ndb9f69c5b6ffcc45a12502f363a2c51f6c5b8bc273eb967deab512db4152dd81\n\nCheck that this PC runs Windows 11 x64. Stop if wtftokens is already\nrunning, present in Start, or installed under LocalAppData\\Programs\\wtftokens\nor Program Files. Point me to the W near the clock if it's running.\nIf the installer is missing, ambiguous, or a link, stop and ask me to\nselect the original file. Do not download or build anything.\nVerify the entire file with Get-FileHash -Algorithm SHA256 and -LiteralPath.\nIf anything fails or the hash differs, stop without running it.\nAsk me before opening the verified installer once, normally as my user.\nKeep Windows security enabled. Never unblock files, bypass SmartScreen,\napprove prompts, change settings or request passwords or administrator rights.\nIf Windows blocks the app, stop. Explain that this is an unsigned beta\nbuild and include this clickable link outside a code block.\n[Learn about Windows app protection](https://support.microsoft.com/en-us/windows/security/windows-security/app-browser-control-in-the-windows-security-app)\nIf the installer opens, tell me to click Install wtftokens. Let me choose\nthe privacy, Away Mode, alerts and sign-in options, then click Open my menu.\nLeave Claude Connect off. Never edit Claude settings.\nTell me where to find the W in the hidden icons near the clock.\nDistinguish launch requested, installed and opened. Only report success\nafter I confirm the dashboard opened. Keep the instructions short."
+    prompt: "Help me install wtftokens on Windows. Use only the local installer\nwtftokens-0.1.0-beta.11-windows-x64-setup.exe\nExpected SHA-256\n3c1fcb2d567ad1968265bfd258902803ebe54ee4377a2e508a7a3ed217a16039\n\nCheck that this PC runs Windows 11 x64. Stop if wtftokens is already\nrunning, present in Start, or installed under LocalAppData\\Programs\\wtftokens\nor Program Files. Point me to the W near the clock if it's running.\nIf the installer is missing, ambiguous, or a link, stop and ask me to\nselect the original file. Do not download or build anything.\nVerify the entire file with Get-FileHash -Algorithm SHA256 and -LiteralPath.\nIf anything fails or the hash differs, stop without running it.\nAsk me before opening the verified installer once, normally as my user.\nKeep Windows security enabled. Never unblock files, bypass SmartScreen,\napprove prompts, change settings or request passwords or administrator rights.\nIf Windows blocks the app, stop. Explain that this is an unsigned beta\nbuild and include this clickable link outside a code block.\n[Learn about Windows app protection](https://support.microsoft.com/en-us/windows/security/windows-security/app-browser-control-in-the-windows-security-app)\nIf the installer opens, tell me to click Install wtftokens. Let me choose\nthe privacy, Away Mode, alerts and sign-in options, then click Open my menu.\nLeave Claude Connect off. Never edit Claude settings.\nTell me where to find the W in the hidden icons near the clock.\nDistinguish launch requested, installed and opened. Only report success\nafter I confirm the dashboard opened. Keep the instructions short."
   }
 };
 const modal = $('dialog');
@@ -149,7 +149,7 @@ function showSetup() {
   $('#assistant').hidden = !assisted;
   $('#manual').hidden = $('#download').hidden = assisted;
   $('#switch').textContent = assisted ? 'Prefer to install by hand?' : 'Install with AI instead';
-  $('#requirements').textContent = os.requirements+' · Free Beta 10';
+  $('#requirements').textContent = os.requirements+' · Free Beta 11';
   const download = $('#download');
   download.href = repo+os.file;
   download.textContent = 'Download for '+os.title+' ↓';
@@ -205,3 +205,14 @@ $('#copy').onclick = async () => {
     $('[role=status]').textContent = 'Copy the selected text below.';
   }
 };
+
+for (const button of all('.budget-switch button')) {
+  button.addEventListener('click', () => {
+    for (const mode of all('.budget-switch button')) {
+      mode.setAttribute('aria-pressed', String(button === mode));
+    }
+    $('#mode-copy').textContent = button.dataset.mode === 'auto'
+      ? 'You get the alert. Because this chat spent its budget quickly, the AI can also get one reminder to finish essential work and tests first.'
+      : 'Only you get the alert. Open the chat to check on it or let it keep working.';
+  });
+}

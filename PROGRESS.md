@@ -334,3 +334,23 @@ Checked navigation, copy and install dialogs on four Chromium and two
 WebKit configurations. The older demo still illustrates alerts, Away
 Mode and forecasts. No live user data was used. A clean physical device
 upgrade and actual SmartScreen or Gatekeeper decisions remain untested.
+
+## Beta 11 · Weekly chat budgets
+
+- Added per-chat percentage budgets for Codex and Claude Code on Mac and Windows.
+  Shadow alerts the user by default. Opt-in Autonomous delivers one reminder
+  on a supported hook event. When at least half the budget was spent in the
+  last five minutes, the reminder prioritizes essential work and tests.
+  Repeated failures stay alert-only. Neither mode enforces a hard limit.
+- Preserve the original start and weekly reset through restarts and updates.
+  Ignore temporary counter drops and charge only growth above the previous
+  high. A budget already deleted by an older build must be set again.
+- Verified both providers on Windows with synthetic readings of 20, 24, 23
+  and 24. Four points counted before restart. At 25, one alert and one
+  rapid reminder fired per provider. Another dip and restart produced
+  no duplicates. Tested removal and expiry. Mac production helper tests
+  passed isolation and concurrent one-time delivery for both providers.
+- Manual beta distribution for Apple silicon and Windows 11 x64. Mac uses
+  ad hoc signing and Windows is unsigned. No automatic update feed change.
+  Budget estimates depend on local readings and exclude ambiguous intervals.
+  Provider permissions and a subsequent event are required for delivery.

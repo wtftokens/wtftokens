@@ -43,3 +43,9 @@ for image in ("menu-preview", "week-preview"):
     path = f"docs/images/{image}.png"
     assert path in guides[0].read_text() and (root / path).is_file()
 print("Both downloads match the package version and compact previews are present.")
+
+assert 'data-mode="shadow"' in html and 'data-mode="auto"' in html
+assert 'five minutes' in html and 'weekly reset' in html
+assert "private preview" not in html.lower()
+assert 'essential work and tests first' in script
+print("Session budget modes, rapid reminders and reset explanation present.")
