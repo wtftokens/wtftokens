@@ -92,6 +92,7 @@ function FindTray {
 }
 $proc = FindTray
 Toggle 'Alert me to unusual usage and low limits'
+Toggle 'Show chat names in the menu and alerts'
 Toggle 'Away Mode'
 Toggle 'Open at sign-in'
 Press 'Open my menu'
@@ -121,6 +122,22 @@ Press 'Back'
 $null = Control '7% left'
 Press 'Refresh'
 $null = Control '7% left'
+Press 'Usage by chat'
+$null = Control 'Last hour'
+Press 'Yesterday'
+$null = Control 'No activity recorded for this period.'
+Press 'All time'
+Press 'Today'
+Press 'Back'
+Press 'Weekly comparison'
+$null = Control 'Last 7 days'
+$null = Control '7 days before'
+Press 'How we count'
+$null = Control 'Excludes reused text. Your plan may count usage differently.'
+Press 'Back'
+Press 'Spikes and retries'
+$null = Control 'Nothing to review for this period.'
+Press 'Back'
 Press 'Claude Code'
 Press 'Connect'
 $null = Control 'Disconnect'
@@ -128,8 +145,18 @@ if ((Get-Content $config -Raw | ConvertFrom-Json).statusLine.command -notlike '*
 @'
 import json, os, subprocess, sys, time
 from pathlib import Path
+from datetime import datetime, timedelta, timezone
+uid = "12345678-1234-4321-8123-000000000001"
+folder = Path(os.environ["CLAUDE_CONFIG_DIR"])/"projects/demo"
+folder.mkdir(exist_ok=True)
+rows = [{"type":"assistant", "sessionId":uid,
+         "timestamp":(datetime.now(timezone.utc)-timedelta(days=days)).isoformat(),
+         "message":{"id":str(days),"usage":{"input_tokens":amount,"output_tokens":50}}}
+        for days, amount in [(8,300),(1,60000)]]
+rows.append({"type":"custom-title", "sessionId":uid, "customTitle":"Garden planner"})
+(folder/(uid+".jsonl")).write_text("".join(json.dumps(r)+"\n" for r in rows))
 sample = {"private":"do-not-retain", "rate_limits":{
-    key: {"used_percentage": used, "resets_at": int(time.time())+3600}
+    key: {"used_percentage": used, "resets_at": int(time.time())+(172800 if key=="seven_day" else 3600)}
     for key,used in [("five_hour", 63), ("seven_day", 94)]}}
 out = subprocess.run([sys.argv[1], "--claude-line"], input=json.dumps(sample).encode(),
                      capture_output=True, timeout=12, check=True)
@@ -143,7 +170,32 @@ $null = Control '37% left'
 $null = Control '6% left'
 $null = Control '6% of your weekly limit left'
 Press 'Dismiss'
+$dot = [char]0x00b7
+Press "Daily guide $dot 3% per day"
+$null = Control "To last until reset $dot 3% per day"
+Press 'Usage by chat'
+$null = Control 'No activity recorded for this period.'
+Press 'Yesterday'
+Press 'Garden planner'
+$null = Control 'Open chat'
+Press 'Refresh'
+$null = Control 'Open chat'
+Press 'Back'
+Press 'Weekly comparison'
+$null = Control '7 days before'
+Press 'Garden planner'
+$null = Control "Week before $dot 350 tokens"
+Press 'Back'
+Press 'Usage spikes'
+$null = Control 'Nothing to review for this period.'
+Press 'All time'
+Press 'Garden planner'
+$null = Control 'Open chat'
+Press 'Back'
+Press 'Settings'
 Press 'Disconnect'
+$null = Control 'Disconnected. Reconnect from the Claude Code tab.'
+Press 'Back'
 $null = Control 'Connect'
 $after = Get-Content $config -Raw | ConvertFrom-Json
 if ($after.theme -ne 'dark' -or $after.statusLine -or (LoginValue)) { throw 'Unexpected settings' }

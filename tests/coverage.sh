@@ -39,7 +39,7 @@ if [[ $(uname) == Darwin ]]; then
     mkdir -p "$run/demo/sessions" "$run/demo/projects"
     swiftc -parse-as-library -D PREVIEW -module-cache-path "$PWD/target/swift-cache" -profile-generate -profile-coverage-mapping macos/*.swift -o "$run/menu"
     for test in away smart history links monitor quota first-run; do "$run/menu" --verify-$test; done
-    for screen in --settings --history --usage --away --alerts --welcome --feedback --claude --review; do "$run/menu" "$screen"; done
+    for screen in --settings --history --usage --weekly --away --alerts --welcome --feedback --claude --review; do "$run/menu" "$screen"; done
     xcrun llvm-profdata merge -sparse "$run"/swift*.profraw -o "$run/swift.profdata"
     for action in report show; do
         xcrun llvm-cov "$action" "$run/menu" -instr-profile="$run/swift.profdata" -ignore-filename-regex='Preview.swift' > "$run/swift-$action.txt"

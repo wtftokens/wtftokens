@@ -8,8 +8,10 @@ namespace WtfTokens;
 record Reading(int Minutes, double Used, long Reset, long At = 0);
 record Limit(Reading Reading, long AgeSeconds, bool Expired);
 record Forecast(double? DailyBudget, double? DailyRate, long? RunsOut);
-record Chat(string? Title, string? Project, long Started, ulong Work, ulong Helpers, int Retries, bool Active, string? Destination = null);
-record Report(Chat[] Chats, Limit[] Windows, Forecast? Forecast, bool Partial, int Active);
+record Chat(string? Title, string? Project, long Started, ulong Work, ulong Helpers, int Retries, bool Active, string? Destination = null, ulong? PreviousWork = null,
+            ulong Peak = 0, long PeakAt = 0, bool HelperPeak = false);
+record Weekly(ulong Previous, ulong PreviousHelpers, string Headline, string Detail);
+record Report(Chat[] Chats, Limit[] Windows, Forecast? Forecast, bool Partial, int Active, Weekly? Weekly = null, Warning[]? Alerts = null);
 record Spike(ulong Tokens, string? Reason, string? Title, bool Helper, string? Id = null);
 record Frame(Limit[] Windows, Spike[]? Codex, Spike[]? Claude, Activity? Activity = null, AwayFrame? Away = null);
 record Notice(bool Claude, string Headline, string Detail, DateTimeOffset At, string? Destination = null);

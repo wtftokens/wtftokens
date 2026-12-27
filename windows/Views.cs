@@ -47,6 +47,7 @@ partial class Tray
         alertsOn.Checked += (_, _) => limits.Visibility = Visibility.Visible;
         alertsOn.Unchecked += (_, _) => limits.Visibility = Visibility.Collapsed;
         Add(body, limits);
+        if (!welcome && quota.State == Connection.Connected) Add(body, ConnectionCard(true));
         var error = Text("", 13, Urgent);
         error.Visibility = Visibility.Collapsed;
         Add(body, error);
@@ -123,7 +124,7 @@ partial class Tray
         if (first) Draw(null, "Reading local usage…", true);
         try
         {
-            var report = await engine.Load(claude, prefs.Names, days, job.Token,
+            var report = await engine.Load(claude, prefs.Names, dashboard.Range, job.Token,
                 claude ? quota.Load(DateTimeOffset.UtcNow.ToUnixTimeSeconds()) : null);
             if (request == job && !job.IsCancellationRequested) Draw(report, "");
         }
@@ -154,80 +155,259 @@ partial class Tray
         if (state is Connection.Off or Connection.Connected)
             Add(box, Button(connected ? "Disconnect" : "Connect", () =>
             {
-                try { quota.Connect(!connected); alerts.Gap(); Load(true); }
+                try
+                {
+                    quota.Connect(!connected);
+                    alerts.Gap();
+                    if (page == 0) Load(true);
+                    else
+                    {
+                        box.Children.RemoveAt(box.Children.Count - 1);
+                        detail.Text = "Disconnected. Reconnect from the Claude Code tab.";
+                    }
+                }
                 catch (Exception) { detail.Text = "Couldn’t change the connection. Refresh to check your status line."; }
             }, !connected));
         return Card(box);
+    }
+
+    static Border Divider(bool dark = false) => new()
+    {
+        Height = 1, Background = dark ? Brushes.DimGray : Brushes.Gainsboro
+    };
+
+    static Button Flat(string name, FrameworkElement content, Action action, bool dark = false)
+    {
+        var button = Button(name, action);
+        System.Windows.Automation.AutomationProperties.SetName(button, name);
+        button.Content = content;
+        button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        button.Background = Brushes.Transparent;
+        button.Foreground = dark ? Brushes.White : Brushes.Black;
+        button.Padding = new Thickness(5, dark ? 4 : 10, 5, dark ? 4 : 10);
+        return button;
+    }
+
+    // Inherit the button's foreground so the hover state stays legible.
+    static TextBlock Caption(string text, double size = 14) =>
+        new() { Text = text, FontSize = size, VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis };
+
+    static StackPanel Disclosure(string name, FrameworkElement label, FrameworkElement detail,
+        bool expanded, Action<bool> remember, bool dark = false)
+    {
+        var arrow = Caption("");
+        void Show(bool open)
+        {
+            detail.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            arrow.Text = open ? "−" : "+";
+        }
+        Show(expanded);
+        var toggle = Flat(name, Row(label, arrow), () =>
+        {
+            expanded = !expanded;
+            Show(expanded);
+            remember(expanded);
+        }, dark);
+        return Column(toggle, detail);
+    }
+
+    void Overview(Report report)
+    {
+        var week = report.Windows.FirstOrDefault(w => w.Reading.Minutes == 10080);
+        var shortTerm = report.Windows.FirstOrDefault(w => w.Reading.Minutes == 300);
+        if (claude && !report.Windows.Any(w => !w.Expired))
+            Add(body, ConnectionCard(false));
+        else
+        {
+            var hero = Column();
+            foreach (var limit in new[] { week, shortTerm })
+            {
+                if (limit == null) continue;
+                bool weekly = limit.Reading.Minutes == 10080;
+                if (hero.Children.Count > 0) Add(hero, Divider(true), 12);
+                var amount = Text(Dashboard.Remaining(limit), weekly && !limit.Expired ? 28 : 16, Brushes.White, true);
+                var period = Text(weekly ? "Weekly" : "5 hours", 13, Brushes.WhiteSmoke, true);
+                if (weekly)
+                {
+                    Add(hero, limit.Expired ? period : Row(period,
+                        Text("Resets " + Dashboard.Moment(limit.Reading.Reset), 12, Brushes.LightGray)));
+                    Add(hero, amount, 2);
+                }
+                else Add(hero, Row(period, amount));
+                if (limit.Expired) continue;
+                if (weekly) Add(hero, Bar(1 - limit.Reading.Used / 100, true), 7);
+                else Add(hero, Text("Resets " + Dashboard.Moment(limit.Reading.Reset), 12, Brushes.LightGray), 5);
+                if (Dashboard.Age(limit) is string stale) Add(hero, Text(stale, 12, Brushes.WhiteSmoke), 3);
+                if (weekly && limit.Reading.Used >= 100)
+                    Add(hero, Text("Weekly limit reached", 13, Brushes.White), 5);
+                else if (weekly && Dashboard.Outlook(report.Forecast) is string outlook)
+                {
+                    var detail = Column();
+                    if (report.Forecast?.DailyRate is double rate)
+                        Add(detail, Text($"Recent average · {rate:0.#}% per day", 12, Brushes.WhiteSmoke));
+                    if (report.Forecast?.DailyBudget is double budget)
+                        Add(detail, Text($"To last until reset · {budget:0.#}% per day", 12, Brushes.WhiteSmoke), 4);
+                    if (limit.AgeSeconds <= 120) Add(detail, Text("Updated in the last 2 minutes", 12, Brushes.LightGray), 4);
+                    Add(hero, Disclosure(outlook, Caption(outlook, 13), detail, dashboard.Details, x => dashboard.Details = x, true), 6);
+                }
+            }
+            if (hero.Children.Count == 0)
+            {
+                Add(hero, Text($"{Wire.Count(Total(report))} new tokens today", 22, Brushes.White, true));
+                Add(hero, Text("Waiting for Codex to report plan limits.", 13, Brushes.LightGray));
+            }
+            Add(body, Card(hero, true), 14);
+        }
+
+        void Link(Section view, string glyph, string note = "")
+        {
+            var next = new Dashboard(view);
+            var title = next.Title(claude);
+            var icon = Caption(glyph, 16);
+            icon.FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
+            icon.Width = 30;
+            var line = new DockPanel();
+            line.Children.Add(icon);
+            line.Children.Add(Row(Caption(title), Caption(note + "   ›", 13)));
+            Add(body, Flat(title, line, () => Open(0, next)), view == Section.Chats ? 9 : 1);
+        }
+        Link(Section.Chats, "\uE8BD", !claude && report.Active > 0 ? $"{report.Active} active" : "");
+        Add(body, Divider(), 1);
+        Link(Section.Week, "\uE9D2");
+        Add(body, Divider(), 1);
+        Link(Section.Spikes, "\uE9D9", report.Alerts is { Length: > 0 } ? "Check now" : "");
+    }
+
+    static ulong Total(Report report) => report.Chats.Aggregate(0UL, (sum, c) => sum + c.Work);
+
+    void WeeklySummary(Weekly week, Report report, ulong work)
+    {
+        var card = Column(Text("NEW TOKENS ON THIS PC", 11, Brushes.LightGray, true),
+                          Text(week.Headline, 23, Brushes.White, true));
+        double scale = Math.Max(1UL, Math.Max(work, week.Previous));
+        void Line(string label, ulong amount)
+        {
+            Add(card, Row(Text(label, 13, Brushes.WhiteSmoke), Text(Wire.Count(amount), 14, Brushes.White, true)));
+            Add(card, Bar(amount / scale, true), 5);
+        }
+        Line("Last 7 days", work);
+        Line("7 days before", week.Previous);
+        Add(card, Text(week.Detail, 13, Brushes.White, true));
+        if (report.Partial) Add(card, Text("Incomplete records. Totals may be low.", 12, Brushes.WhiteSmoke));
+        var helpers = report.Chats.Aggregate(0UL, (sum, c) => sum + c.Helpers);
+        var detail = Column(Text($"Helpers used {Wire.Count(helpers)} tokens, previously {Wire.Count(week.PreviousHelpers)}.", 13, Brushes.WhiteSmoke),
+            Text("Excludes reused text. Your plan may count usage differently.", 12, Brushes.LightGray));
+        Add(card, Disclosure("How we count", Caption("How we count", 13), detail, dashboard.Details, x => dashboard.Details = x, true));
+        Add(body, Card(card, true));
+        Add(body, Text("Chats in the last 7 days", 16, null, true), 17);
+    }
+
+    void Breakdown(Report report)
+    {
+        ulong work = Total(report);
+        bool review = dashboard.View == Section.Spikes;
+        var warnings = review && dashboard.Range == Period.Today ? report.Alerts ?? [] : Array.Empty<Warning>();
+        if (dashboard.View == Section.Week && report.Weekly is Weekly week)
+            WeeklySummary(week, report, work);
+        else
+        {
+            if (review)
+            {
+                foreach (var alert in warnings)
+                {
+                    var name = Dashboard.Name(alert.Title, alert.Project, alert.Started, prefs.Names);
+                    Add(body, Card(Column(Text("Check now · " + name, 14, Brushes.White, true),
+                        Text((alert.Helper ? "Helper · " : "") + alert.Advice, 13, Brushes.WhiteSmoke)), true));
+                }
+                Add(body, Text("Spikes show 50,000 or more new tokens in five minutes. A big task can explain a spike."
+                    + (claude ? "" : " A retry loop means the same action failed at least three times in two minutes."), 13, Muted));
+            }
+            else
+                Add(body, Text($"{work:N0} new tokens · Excludes reused text", 13, Muted));
+            if (report.Partial) Add(body, Text("Incomplete records. Totals may be low.", 12, Muted));
+        }
+        var chats = review ? Dashboard.Review(report, claude).ToArray() : report.Chats;
+        var list = Column();
+        foreach (var c in chats.Take(20))
+        {
+            var name = Dashboard.Name(c, prefs.Names);
+            var detail = Column(Text($"Started {Dashboard.Moment(c.Started)}", 12, Muted));
+            if (c.PreviousWork is ulong before)
+                Add(detail, Text(before == 0 ? "No work recorded the week before" : $"Week before · {Wire.Count(before)} tokens", 12, Muted), 4);
+            if (c.Helpers > 0) Add(detail, Text($"{Wire.Count(c.Helpers)} tokens from helpers", 12, Muted), 4);
+            if (!review && c.Retries > 0) Add(detail, Text($"Retry loops · {c.Retries}", 12, Urgent), 4);
+            if (ChatLink.Id(c.Destination) is string destination)
+            {
+                var provider = claude;
+                Add(detail, Button("Open chat", () => Visit(provider, destination)));
+            }
+            var key = (c.Started, c.Destination, name);
+            double share = work == 0 ? 0 : (double)c.Work / work;
+            var label = Row(Caption(name), Caption(Wire.Count(c.Work) + (review ? " total" : $" · {share:P0}"), 12));
+            Add(list, Disclosure(name, label, detail, dashboard.Expanded.Contains(key), open =>
+            {
+                if (open) dashboard.Expanded.Add(key);
+                else dashboard.Expanded.Remove(key);
+            }), 6);
+            if (!review) Add(list, Bar(share), 1);
+            else
+            {
+                if (Dashboard.Spiked(c))
+                    Add(list, Text($"{(c.HelperPeak ? "Helper" : "Main chat")} · {Wire.Count(c.Peak)} in 5 min · {Dashboard.Moment(c.PeakAt)}", 12, Muted), 3);
+                if (!claude && c.Retries > 0)
+                    Add(list, Text($"Retry loops · {c.Retries}. Check the error before trying again.", 12, Urgent), 3);
+            }
+        }
+        if (chats.Length == 0 && warnings.Length == 0)
+            Add(list, Text(review ? "Nothing to review for this period." : "No activity recorded for this period.", 14, Muted));
+        if (chats.Length > 20) Add(list, Text($"Showing 20 of {chats.Length} chats.", 12, Muted));
+        if (list.Children.Count > 0) Add(body, Card(list));
     }
 
     void Draw(Report? report, string message, bool firstLoad = false)
     {
         Header();
         var tabs = new UniformGrid { Columns = 2 };
-        tabs.Children.Add(Button("Codex", () => { claude = false; Open(0); }, !claude));
-        tabs.Children.Add(Button("Claude Code", () => { claude = true; Open(0); }, claude));
+        void Select(bool provider)
+        {
+            claude = provider;
+            Open(0, new Dashboard(dashboard.View, dashboard.Range));
+        }
+        tabs.Children.Add(Button("Codex", () => Select(false), !claude));
+        tabs.Children.Add(Button("Claude Code", () => Select(true), claude));
         Add(body, tabs, 16);
+        bool home = dashboard.View == Section.Overview;
+        if (!home)
+        {
+            Add(body, Row(Text(dashboard.Title(claude), 18, null, true), Button("Back", () => Open(0))));
+            if (dashboard.View != Section.Week)
+            {
+                var periods = new UniformGrid { Rows = 1 };
+                void Choice(Period period, string label)
+                {
+                    var choice = Button(label, () => Open(0, new Dashboard(dashboard.View, period)), dashboard.Range == period);
+                    choice.Padding = new Thickness(3, 7, 3, 7);
+                    periods.Children.Add(choice);
+                }
+                if (dashboard.View == Section.Chats) Choice(Period.Recent, "Last hour");
+                Choice(Period.Today, "Today");
+                Choice(Period.Yesterday, "Yesterday");
+                Choice(Period.All, "All time");
+                Add(body, periods);
+            }
+        }
         if (handoffError != null) { Add(body, Text(handoffError, 13, Urgent)); if (report != null) handoffError = null; }
         if (away.Unread) Add(body, Button("While you were away  →  Review activity", () => Open(1)));
         if (offline) Add(body, Text("Alerts paused. Retrying the monitor…", 13, Urgent));
-        if (claude && (report == null && !firstLoad || report?.Windows.Length == 0))
-            Add(body, ConnectionCard(false));
-        if (report == null) Add(body, Card(Text(message, 14, Muted)));
-        else
+        if (report == null)
         {
-            var hero = Column();
-            foreach (var limit in report.Windows.OrderByDescending(w => w.Reading.Minutes))
-            {
-                var r = limit.Reading;
-                string period = r.Minutes == 300 ? "5 hours" : "Weekly";
-                string remaining = limit.Expired ? "Waiting for update" : $"{100 - r.Used:0.#}% left";
-                Add(hero, Row(Text(period, 15, Brushes.WhiteSmoke, true), Text(remaining, 20, Brushes.White, true)), 14);
-                if (!limit.Expired)
-                {
-                    Add(hero, Bar((100 - r.Used) / 100, true), 7);
-                    string stale = limit.AgeSeconds > 120 ? "Last reported  ·  " : "";
-                    Add(hero, Text($"{stale}Resets {DateTimeOffset.FromUnixTimeSeconds(r.Reset).LocalDateTime:ddd, MMM d · HH:mm}", 12, Brushes.LightGray), 6);
-                }
-            }
-            if (report.Forecast?.RunsOut is long end)
-                Add(hero, Text($"At this pace you may run out {DateTimeOffset.FromUnixTimeSeconds(end).LocalDateTime:ddd, MMM d}.", 13, Brushes.White, true));
-            else if (report.Forecast?.DailyRate is double rate)
-                Add(hero, Text($"At {rate:0.#} points a day, you’re on track for the weekly reset.", 13, Brushes.WhiteSmoke));
-            else if (report.Forecast?.DailyBudget is double budget)
-                Add(hero, Text($"About {budget:0.#}% a day until your weekly reset.", 13, Brushes.WhiteSmoke));
-            ulong work = report.Chats.Aggregate(0UL, (s, c) => s + c.Work);
-            if (hero.Children.Count == 0)
-            {
-                Add(hero, Text($"{Wire.Count(work)} fresh tokens", 25, Brushes.White, true));
-                Add(hero, Text(claude ? "Local Claude Code usage. Waiting for plan readings." : "Waiting for Codex to report plan limits.", 13, Brushes.LightGray));
-            }
-            Add(body, Card(hero, true), 14);
-            Add(body, Row(Text("Where did my usage go?", 16, null, true),
-                Button(days == 1 ? "Today ⇄" : "7 days ⇄", () => { days = days == 1 ? 7 : 1; Open(0); })), 17);
-            Add(body, Text($"{work:N0} fresh tokens  ·  {report.Active} active now", 13, Muted), 4);
-            if (report.Partial) Add(body, Text("Some history was incomplete. Totals may be low.", 12, Muted));
-            var list = Column();
-            int i = 0;
-            foreach (var c in report.Chats.Take(20))
-            {
-                string label = (prefs.Names ? Wire.Label(c.Title) ?? Wire.Label(c.Project) : null)
-                    ?? $"Chat · {DateTimeOffset.FromUnixTimeSeconds(c.Started).LocalDateTime:ddd HH:mm}";
-                FrameworkElement amount = Text(Wire.Count(c.Work), 14, null, true);
-                if (ChatLink.Id(c.Destination) is string destination)
-                {
-                    var provider = claude;
-                    amount = Row(amount, Button("Open chat", () => Visit(provider, destination)));
-                }
-                Add(list, Row(Text(label, 14, null, true), amount), i++ == 0 ? 0 : 16);
-                Add(list, Bar(work == 0 ? 0 : (double)c.Work / work), 6);
-                if (c.Helpers > 0 || c.Retries > 0)
-                    Add(list, Text($"{Wire.Count(c.Helpers)} from helpers  ·  {c.Retries} retry loops", 12, c.Retries > 0 ? Urgent : Muted), 5);
-            }
-            if (i == 0) Add(list, Text("No activity recorded for this period.", 14, Muted));
-            if (report.Chats.Length > i) Add(list, Text($"Showing the {i} busiest chats.", 12, Muted));
-            Add(body, Card(list));
+            Add(body, Card(Text(message, 14, Muted)));
+            if (home && claude && !firstLoad) Add(body, ConnectionCard(false));
         }
-        if (claude && report?.Windows.Length > 0) Add(body, ConnectionCard(true));
-        Add(body, Row(Text("On this PC  ·  Excludes reused text", 12, Muted), Button("Refresh", () => Load(true))));
+        else if (home) Overview(report);
+        else Breakdown(report);
+        var footer = Row(Text("On this PC", 12, Muted), Button("Refresh", () => Load(true)));
+        Add(body, footer);
     }
 }

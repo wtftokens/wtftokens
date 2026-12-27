@@ -33,12 +33,11 @@ sealed class Engine(string path)
         catch (System.ComponentModel.Win32Exception) { }
     }
 
-    public async Task<Report> Load(bool claude, bool names, int days, CancellationToken cancel, Reading[]? quota = null)
+    public async Task<Report> Load(bool claude, bool names, Period period, CancellationToken cancel, Reading[]? quota = null)
     {
-        var midnight = DateTime.Today;
+        var (start, end) = Dashboard.Bounds(period, DateTimeOffset.Now);
         using var child = Start("menu",
-            new DateTimeOffset(midnight.AddDays(1 - days)).ToUnixTimeSeconds().ToString(),
-            new DateTimeOffset(midnight.AddDays(1)).ToUnixTimeSeconds().ToString(),
+            start.ToString(), end.ToString(),
             claude ? "--claude" : "", names ? "--titles" : "", "--chat-links",
             claude && quota != null ? "--quota-input" : "");
         try

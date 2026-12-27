@@ -31,7 +31,8 @@ sealed partial class Tray : Application
     Forms.NotifyIcon? icon;
     Options prefs = new();
     bool claude, offline, welcome, loading, installing;
-    int days = 1, page;
+    int page;
+    Dashboard dashboard = new();
     long closedAt = -1000;
     CancellationTokenSource? watcher, request;
 
@@ -159,14 +160,17 @@ sealed partial class Tray : Application
     {
         closedAt = Environment.TickCount64;
         request?.Cancel();
+        request = null;
+        dashboard = new();
         panel.Hide();
         refresh.Stop();
         body.Children.Clear();
     }
 
-    void Open(int view)
+    void Open(int view, Dashboard? next = null)
     {
         request?.Cancel();
+        request = null;
         if (!panel.IsVisible) anchor = Forms.Screen.FromPoint(Forms.Cursor.Position);
         if (away.Active && IdleTimer.Seconds() is < 600) away.Finish(false);
         away.Prune(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
@@ -175,6 +179,7 @@ sealed partial class Tray : Application
             away.MarkRead();
             if (icon != null) icon.Text = "wtftokens · Open usage";
         }
+        dashboard = next ?? new();
         page = welcome ? 2 : view;
         refresh.Stop();
         ((ScrollViewer)((Border)panel.Content).Child).ScrollToTop();

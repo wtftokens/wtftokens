@@ -2,6 +2,7 @@ import SwiftUI
 
 struct UsageView: View {
     @ObservedObject var model: Model
+    private var weekly: Bool { model.period == .week }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -10,12 +11,19 @@ struct UsageView: View {
                     Image(systemName: "chevron.left").font(.headline).frame(width: 24, height: 24)
                         .background(Ink.text.opacity(0.07), in: Circle())
                 }.buttonStyle(.plain).accessibilityLabel("Back to overview")
-                Text("Where did my usage go?").font(.title3.bold())
+                Text(weekly ? "Weekly comparison" : "Usage by chat").font(.title3.bold())
+                Spacer()
+                if !weekly {
+                    Picker("Time range", selection: $model.period) {
+                        ForEach([Period.recent, .today, .yesterday, .all], id: \.self) { period in
+                            Text(period.rawValue).tag(period)
+                        }
+                    }.labelsHidden().fixedSize()
+                }
             }
-            ChoiceBar(options: Period.allCases, selection: $model.period) { $0.rawValue }
             if let data = model.snapshot {
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 14) {
+                    LazyVStack(alignment: .leading, spacing: 12) {
                         if let alert = model.drop, alert.provider == model.provider, let time = alert.dropTime, model.period == .recent {
                             VStack(alignment: .leading, spacing: 6) {
                                 Text(alert.title).font(.headline)
@@ -23,12 +31,18 @@ struct UsageView: View {
                                     .font(.callout).foregroundStyle(Ink.muted)
                             }.insetSurface()
                         }
-                        UsageSummary(data: data, period: model.period, provider: model.provider)
+                        if weekly, let week = data.weekly {
+                            WeeklySummary(data: data, week: week)
+                        } else {
+                            UsageSummary(data: data, period: model.period, provider: model.provider)
+                        }
                         if data.work > 0 {
                             HStack {
-                                Text("Chats on this Mac").font(.headline)
+                                Text(weekly ? "Chats this week" : "Chats on this Mac").font(.headline)
                                 Spacer()
-                                Text(compact(data.work) + " fresh tokens").font(.caption).foregroundStyle(Ink.muted)
+                                if !weekly {
+                                    Text(compact(data.work) + " fresh tokens").font(.caption).foregroundStyle(Ink.muted)
+                                }
                             }
                             ForEach(Array(data.chats.enumerated()), id: \.offset) { _, chat in
                                 if chat.work > 0 {
@@ -37,12 +51,16 @@ struct UsageView: View {
                                     Divider()
                                 }
                             }
-                            Text("Shares count new input and replies on this Mac, including helpers. Reused text is excluded. Your plan may count this work differently.")
-                                .font(.callout).foregroundStyle(Ink.muted)
                         }
-                        if data.partial {
-                            Label("Some records are incomplete. The breakdown may miss activity.", systemImage: "info.circle")
-                                .font(.caption).foregroundStyle(Ink.muted)
+                        if !weekly || data.weekly == nil {
+                            if data.partial {
+                                Label("Some records are missing.", systemImage: "info.circle")
+                                    .font(.caption).foregroundStyle(Ink.muted)
+                            }
+                            if data.work > 0 {
+                                Text("Chat shares exclude reused text and may differ from your plan usage.")
+                                    .font(.caption).foregroundStyle(Ink.muted)
+                            }
                         }
                     }.padding(.vertical, 4)
                 }.id(model.period)
@@ -70,7 +88,7 @@ struct UsageSummary: View {
 
     private func clock(_ r: Snapshot.Window.Reading) -> String {
         let date = Date(timeIntervalSince1970: r.at)
-        return date.formatted(date: Calendar.current.isDateInToday(date) ? .omitted : .abbreviated, time: .standard)
+        return date.formatted(date: Calendar.current.isDateInToday(date) ? .omitted : .abbreviated, time: .shortened)
     }
 
     private var change: [Snapshot.Window.Reading]? {
@@ -119,6 +137,57 @@ struct UsageSummary: View {
             Divider().overlay(.white.opacity(0.3))
             Text(explanation).font(.callout.weight(.medium)).lineSpacing(2)
         }.fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16).foregroundStyle(.white).background(AllowanceSurface())
+    }
+}
+
+private struct WeeklySummary: View {
+    let data: Snapshot
+    let week: Snapshot.Weekly
+    @State private var expanded = false
+
+    private func line(_ label: String, _ amount: Int) -> some View {
+        VStack(spacing: 5) {
+            HStack {
+                Text(label)
+                Spacer()
+                Text(compact(amount)).bold().monospacedDigit()
+            }
+            GeometryReader { box in
+                let fraction = CGFloat(amount) / CGFloat(max(1, data.work, week.previous))
+                Capsule().fill(.white.opacity(0.18)).overlay(alignment: .leading) {
+                    Capsule().fill(.white).frame(width: box.size.width * fraction)
+                }
+            }.frame(height: 5)
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 11) {
+            Text("NEW TOKENS ON THIS MAC").font(.system(size: 10, weight: .semibold)).tracking(1)
+            Text(week.headline).font(.system(size: 23, weight: .semibold, design: .rounded))
+            line("Last 7 days", data.work)
+            line("7 days before", week.previous)
+            Text(week.detail).fontWeight(.medium)
+            if data.partial {
+                Label("Some records are missing.", systemImage: "info.circle").font(.caption)
+            }
+            Button { expanded.toggle() } label: {
+                HStack {
+                    Text("How we count").font(.caption.weight(.medium))
+                    Spacer()
+                    Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.caption)
+                }.foregroundStyle(.white.opacity(0.8)).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityValue(expanded ? "Expanded" : "Collapsed")
+            if expanded {
+                if data.helpers > 0 || week.previous_helpers > 0 {
+                    Text("Helpers used " + compact(data.helpers) + " tokens, previously " + compact(week.previous_helpers) + ".")
+                }
+                Text("New input and replies on this Mac, excluding reused text. Your plan may count usage differently.")
+                    .font(.caption).foregroundStyle(.white.opacity(0.8))
+            }
+        }.font(.callout).fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16).foregroundStyle(.white).background(AllowanceSurface())
     }
 }

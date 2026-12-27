@@ -45,7 +45,7 @@ static class Parity
         Check(!File.ReadAllText(cache).Contains("private-value"));
         var samples = store.Load(now);
         Check(samples.Length == 5 && store.Load(now + 200001).Length == 0);
-        var report = await engine.Load(true, false, 7, token, samples);
+        var report = await engine.Load(true, false, Period.Week, token, samples);
         Check(report.Windows.Length == 2 && report.Forecast?.DailyRate == 30 && report.Forecast.RunsOut != null);
         Check(report.Chats.Single().Destination == "12345678-1234-4321-8123-000000000001");
         var limits = new Alerts();

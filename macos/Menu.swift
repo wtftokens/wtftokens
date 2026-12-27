@@ -3,12 +3,15 @@ import ServiceManagement
 import SwiftUI
 
 enum Period: String, CaseIterable {
-    case recent = "Recent", today = "Today", yesterday = "Yesterday", all = "All time"
+    case recent = "Recent", today = "Today", yesterday = "Yesterday", all = "All time", week = "7 days"
 
     func bounds(at now: Date, calendar: Calendar = .current) -> (Int, Int) {
         let start = calendar.startOfDay(for: now)
         let prior = calendar.date(byAdding: .day, value: -1, to: start)!
         switch self {
+        case .week:
+            let end = Int(now.timeIntervalSince1970) + 1
+            return (end - 7 * 86400, end)
         case .recent: return (Int(now.timeIntervalSince1970) - 3599, Int(now.timeIntervalSince1970) + 1)
         case .today: return (Int(start.timeIntervalSince1970), Int(now.timeIntervalSince1970) + 1)
         case .yesterday: return (Int(prior.timeIntervalSince1970), Int(start.timeIntervalSince1970))
@@ -32,7 +35,13 @@ struct Snapshot: Decodable {
     }
     var comparison: [Window.Reading]? = nil
     let forecast: Forecast?
+    struct Weekly: Decodable {
+        let previous, previous_helpers: Int
+        let headline, detail: String
+    }
+    var weekly: Weekly? = nil
     struct Chat: Decodable {
+        var previous_work: Int? = nil
         var destination: String? = nil
         var title: String? = nil
         let project: String?
@@ -114,6 +123,11 @@ func readSnapshot(_ period: Period, provider: Provider) throws -> Snapshot {
     @Published var busy = false
     @Published var failed = false
 
+    func openUsage(_ range: Period) {
+        explaining = true
+        period = range
+    }
+
     func refresh() {
         guard !busy else { return }
         busy = true
@@ -162,8 +176,7 @@ struct Allowance: View {
                             .frame(width: g.size.width * remaining / 100)
                     }
                 }.frame(height: 6)
-                Pace(forecast: snapshot.forecast, used: week.used)
-                Text("Last reported " + moment(week.at)).font(.caption).foregroundStyle(.white.opacity(0.8))
+                Pace(forecast: snapshot.forecast, reading: week)
             } else {
                 Text(claude ? "Waiting for a new weekly reading." : "Waiting for Codex to report a new limit.").font(.callout)
             }
@@ -182,7 +195,7 @@ struct Allowance: View {
                 Spacer()
                 Text("Resets " + moment(short.reset)).font(.caption)
             }
-            if short.at != weeklyTime {
+            if short.at != weeklyTime && Date().timeIntervalSince1970 - short.at > 120 {
                 Text("Last reported " + moment(short.at)).font(.caption)
             }
         } else {
@@ -207,8 +220,10 @@ struct ChatRow: View {
                         .font(.caption.bold()).foregroundStyle(Ink.muted).frame(width: 10)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(chat.title ?? chat.project ?? "Chat").fontWeight(.medium).lineLimit(expanded ? nil : 2).fixedSize(horizontal: false, vertical: true)
-                        Text("Started " + moment(chat.started) + (chat.active ? " · Active now" : ""))
-                            .font(.caption).foregroundStyle(Ink.muted)
+                        if expanded || chat.active || (chat.title == nil && chat.project == nil) {
+                            Text(expanded || !chat.active ? "Started " + moment(chat.started) : "Active now")
+                                .font(.caption).foregroundStyle(Ink.muted)
+                        }
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 3) {
@@ -227,6 +242,9 @@ struct ChatRow: View {
             }.frame(height: 4)
             if expanded {
                 VStack(spacing: 5) {
+                    if let previous = chat.previous_work {
+                        LabeledContent("Previous 7 days", value: previous == 0 ? "None recorded" : previous.formatted())
+                    }
                     if chat.title != nil, let project = chat.project { LabeledContent("Project", value: project) }
                     LabeledContent("Main chat", value: (chat.work - chat.helpers).formatted())
                     LabeledContent("Helpers", value: chat.helpers.formatted())
@@ -266,35 +284,44 @@ struct Advice: View {
 
 struct Pace: View {
     let forecast: Snapshot.Forecast?
-    let used: Double
+    let reading: Snapshot.Window.Reading
+    @State private var expanded = false
+
+    private var summary: String {
+        if reading.used >= 100 { return "Weekly limit reached" }
+        if let end = forecast?.runs_out { return "May run out " + moment(end) }
+        if forecast?.daily_rate != nil { return "On track until reset" }
+        if let budget = forecast?.daily_budget { return "Daily guide · " + percent(budget) + " per day" }
+        return "Waiting for a forecast"
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            if used >= 100 {
-                Text("Weekly limit reached. Wait for the reset.")
-            } else if let forecast {
-                if let rate = forecast.daily_rate {
-                    if let end = forecast.runs_out {
-                        Label("At this pace, you may run out around " + moment(end) + ".", systemImage: "exclamationmark.triangle.fill")
-                            .fontWeight(.semibold)
-                    } else {
-                        Text("At this pace, you should make it to reset.")
+        let stale = Date().timeIntervalSince1970 - reading.at > 120
+        VStack(alignment: .leading, spacing: 6) {
+            Button { expanded.toggle() } label: {
+                HStack(spacing: 6) {
+                    if forecast?.runs_out != nil {
+                        Image(systemName: "exclamationmark.triangle.fill")
                     }
-                    Text("You've averaged about " + percent(rate) + " of your weekly limit per day.")
-                        .font(.caption)
+                    Text(summary).fontWeight(.medium)
+                    Spacer(minLength: 0)
+                    Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.caption)
+                }.contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityValue(expanded ? "Expanded" : "Collapsed")
+            if expanded && reading.used < 100 {
+                if let rate = forecast?.daily_rate {
+                    Text("Daily average · " + percent(rate))
+                    if let budget = forecast?.daily_budget {
+                        Text("To last until reset, aim for " + percent(budget) + " a day.")
+                    }
                 } else {
-                    Text("Still learning your pace").fontWeight(.medium)
+                    Text("A forecast needs at least a day of readings and a change in usage.")
                 }
-                if let budget = forecast.daily_budget {
-                    Text("Daily guide · " + percent(budget) + " of your weekly limit until reset")
-                        .font(.callout)
-                } else if forecast.daily_rate == nil {
-                    Text("Too little history to predict when you'll run out.").font(.caption)
-                }
-            } else {
-                Text("Waiting for a fresh reading to estimate your pace.")
             }
-        }.fixedSize(horizontal: false, vertical: true)
+            if expanded || stale {
+                Text("Last reported " + moment(reading.at)).font(.caption).foregroundStyle(.white.opacity(0.8))
+            }
+        }.font(.callout).fixedSize(horizontal: false, vertical: true)
     }
 
     func percent(_ value: Double) -> String {
@@ -354,6 +381,24 @@ struct Review: View {
 struct Breakdown: View {
     @ObservedObject var model: Model
     let data: Snapshot
+
+    private var reviewTitle: String {
+        model.provider == .codex ? "Spikes and retries" : "Usage spikes"
+    }
+
+    private func destination(_ title: String, icon: String, note: String? = nil,
+                             action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: icon).frame(width: 20)
+                Text(title).fontWeight(.medium)
+                Spacer()
+                if let note { Text(note).font(.caption.weight(.medium)).foregroundStyle(Ink.muted) }
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(Ink.muted)
+            }.padding(.vertical, 14).padding(.horizontal, 4).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
@@ -361,7 +406,7 @@ struct Breakdown: View {
                     Button { model.reviewing = false } label: {
                         Label("Overview", systemImage: "chevron.left")
                     }.buttonStyle(.plain).foregroundStyle(Ink.muted)
-                    if let alert = model.focusedAlert {
+                    if let alert = model.focusedAlert, alert.provider == model.provider {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(alert.title).font(.headline)
                             Text(alert.summary ?? "").font(.callout)
@@ -371,7 +416,7 @@ struct Breakdown: View {
                                 .font(.caption).foregroundStyle(Ink.muted)
                         }.frame(maxWidth: .infinity, alignment: .leading).insetSurface()
                     }
-                    Text("What’s wasting my tokens?").font(.title3.bold())
+                    Text(reviewTitle).font(.title3.bold())
                     ForEach(Array(data.alerts.enumerated()), id: \.offset) { _, alert in
                         Advice(alert: alert)
                     }
@@ -381,27 +426,17 @@ struct Breakdown: View {
                     } else {
                         Allowance(snapshot: data, claude: model.provider == .claude)
                     }
-                    Button { model.explaining = true } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: "chart.bar.fill")
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("Where did my usage go?").fontWeight(.semibold)
-                                Text("Recent changes and chat breakdown").font(.caption).foregroundStyle(Ink.muted)
-                            }
-                            Spacer()
-                            Image(systemName: "chevron.right").foregroundStyle(Ink.muted)
-                        }.insetSurface()
-                    }.buttonStyle(.plain)
-                    Button { model.reviewing = true } label: {
-                        HStack {
-                            Image(systemName: data.alerts.isEmpty ? "magnifyingglass" : "exclamationmark.triangle.fill")
-                                .foregroundStyle(Ink.text)
-                            Text("What’s wasting my tokens?").fontWeight(.medium)
-                            Spacer()
-                            if !data.alerts.isEmpty { Text("Check now").font(.caption.bold()).foregroundStyle(Ink.inverse).padding(5).background(Ink.text, in: Capsule()) }
-                            Image(systemName: "chevron.right").foregroundStyle(Ink.muted)
-                        }.insetSurface()
-                    }.buttonStyle(.plain)
+                    VStack(spacing: 0) {
+                        destination("Usage by chat", icon: "bubble.left.and.bubble.right",
+                                    note: model.provider == .codex && data.active > 0 ? "\(data.active) active" : nil) {
+                            model.openUsage(.recent)
+                        }
+                        Divider().padding(.leading, 30)
+                        destination("Weekly comparison", icon: "chart.bar") { model.openUsage(.week) }
+                        Divider().padding(.leading, 30)
+                        destination(reviewTitle, icon: data.alerts.isEmpty ? "magnifyingglass" : "exclamationmark.triangle.fill",
+                                    note: data.alerts.isEmpty ? nil : "Check now") { model.reviewing = true }
+                    }
                 }
                 if model.reviewing {
                     ChoiceBar(options: [Period.today, .yesterday, .all], selection: $model.period) { $0.rawValue }.disabled(model.busy)
@@ -415,6 +450,10 @@ struct Breakdown: View {
 struct Panel: View {
     @ObservedObject private var monitor = BarMonitor.shared
     @ObservedObject var model: Model
+    private var compactOverview: Bool {
+        !model.settings && !model.feedback && !model.inbox && !model.explaining && !model.reviewing && monitor.current == nil
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
@@ -424,10 +463,6 @@ struct Panel: View {
                     .background(Ink.text.gradient, in: RoundedRectangle(cornerRadius: 8))
                 Text("wtftokens").font(.system(size: 16, weight: .bold, design: .rounded))
                 Spacer()
-                if !model.settings && !model.feedback && !model.inbox && !model.explaining && model.provider == .codex, let data = model.snapshot {
-                    Text(data.active == 0 ? "Idle" : "\(data.active) active")
-                        .font(.caption).foregroundStyle(Ink.muted).lineLimit(1).minimumScaleFactor(0.8)
-                }
                 if model.inbox {
                     Button("Done") { model.inbox = false }.buttonStyle(.plain).fontWeight(.semibold)
                 } else if !model.feedback {
@@ -443,10 +478,6 @@ struct Panel: View {
                         .padding(.horizontal, 9).padding(.vertical, 5)
                         .background(Ink.text.opacity(0.075), in: Capsule()) }
                 }.buttonStyle(.plain).accessibilityLabel(model.settings ? "Done" : "Settings")
-                if !model.settings {
-                    Button { model.refresh() } label: { Image(systemName: "arrow.clockwise") }
-                        .buttonStyle(.plain).disabled(model.busy).help("Refresh usage").accessibilityLabel("Refresh usage")
-                }
                 }
             }.padding(.horizontal, 16).padding(.vertical, 14)
             if let notice = monitor.current, !model.inbox {
@@ -454,7 +485,7 @@ struct Panel: View {
                     .padding(.horizontal, 14).padding(.bottom, 10)
             }
             if !model.settings && !model.feedback && !model.inbox {
-                ChoiceBar(options: Provider.allCases, selection: Binding(get: { model.provider }, set: { model.reviewing = false; model.provider = $0 })) { $0.rawValue }
+                ChoiceBar(options: Provider.allCases, selection: $model.provider) { $0.rawValue }
                     .padding(.horizontal, 18).padding(.bottom, 12)
             }
             if model.inbox { HistoryPanel(model: model) }
@@ -475,18 +506,24 @@ struct Panel: View {
                 Spacer()
             }
             Divider()
-            HStack {
-                Label("On this Mac", systemImage: "lock.fill").foregroundStyle(Ink.muted)
+            HStack(spacing: 14) {
+                Label("On this Mac", systemImage: "lock").foregroundStyle(Ink.muted)
                 Spacer()
-                if !model.feedback && !model.inbox {
-                    Button("Beta feedback") { NSApp.activate(); model.feedback = true }
-                        .buttonStyle(.plain).fontWeight(.medium)
+                if !model.settings && !model.feedback && !model.inbox {
+                    Button { model.refresh() } label: { Image(systemName: "arrow.clockwise") }
+                        .buttonStyle(.plain).disabled(model.busy).help("Refresh usage").accessibilityLabel("Refresh usage")
                 }
-                Spacer()
-                Button("Quit menu") { NSApp.terminate(nil) }.buttonStyle(.plain)
-                    .help("Quitting pauses alerts until you reopen wtftokens.")
-            }.font(.callout).padding(.horizontal, 18).padding(.vertical, 11)
-        }.frame(width: 374, height: 612)
+                Menu {
+                    if !model.feedback && !model.inbox {
+                        Button("Beta feedback") { NSApp.activate(); model.feedback = true }
+                    }
+                    Button("Quit wtftokens") { NSApp.terminate(nil) }
+                } label: {
+                    Image(systemName: "ellipsis").frame(width: 22, height: 18)
+                }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    .accessibilityLabel("More options").help("More options")
+            }.font(.callout).padding(.horizontal, 18).padding(.vertical, 9)
+        }.frame(width: 374, height: compactOverview ? 494 : 612)
         .background(Ink.page)
         .foregroundStyle(Ink.text)
         .tint(Ink.text)

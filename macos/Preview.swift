@@ -229,6 +229,17 @@ import SwiftUI
             var utc = Calendar(identifier: .gregorian)
             utc.timeZone = TimeZone(secondsFromGMT: 0)!
             precondition(Period.yesterday.bounds(at: day, calendar: utc) == (86400,172800))
+            let navigation = Model()
+            navigation.openUsage(.week)
+            precondition(navigation.explaining && navigation.period == .week)
+            navigation.explaining = false
+            precondition(navigation.period == .today)
+            navigation.openUsage(.recent)
+            precondition(navigation.explaining && navigation.period == .recent)
+            let weeklyJSON = #"{"previous":80000,"previous_helpers":5000,"headline":"25% more tokens","detail":"Example"}"#
+            let weekly = try JSONDecoder().decode(Snapshot.Weekly.self, from: Data(weeklyJSON.utf8))
+            precondition(weekly.previous == 80000 && weekly.previous_helpers == 5000)
+            precondition(Period.week.bounds(at: day, calendar: utc) == (172801 - 604800,172801))
             precondition(Period.today.bounds(at: day, calendar: utc) == (172800,172801))
             precondition(Period.recent.bounds(at: day, calendar: utc) == (169201,172801))
             precondition(Period.all.bounds(at: day, calendar: utc) == (0,172801))
@@ -281,17 +292,21 @@ import SwiftUI
         let model = Model()
         model.provider = CommandLine.arguments.contains("--claude") ? .claude : .codex
         model.feedback = CommandLine.arguments.contains("--feedback")
+        let weekly = CommandLine.arguments.contains("--weekly")
         let t = Date().timeIntervalSince1970
         model.settings = CommandLine.arguments.contains("--settings")
         model.reviewing = CommandLine.arguments.contains("--review")
         model.snapshot = Snapshot(forecast: .init(daily_budget: 19.7, daily_rate: 24, runs_out: t+262800), windows: CommandLine.arguments.contains("--connect") ? [] : [.init(reading: .init(minutes: 300, used: 61, reset: t+9000, at: t-48), expired: false), .init(reading: .init(minutes: 10080, used: 27, reset: t+320000, at: t-48), expired: false)],
-            chats: [.init(project: "Garden planner", started: t-3770, work: 73000, reused: 740000, helpers: 21500, active: true, retries: 1, peak: 65000, peak_at: t-124, helper_peak: false),
-                    .init(project: "Summer trip", started: t-9100, work: 27000, reused: 100000, helpers: 0, active: false, retries: 0, peak: 10000, peak_at: t-8100, helper_peak: false)],
-            alerts: [], active: 1, partial: true)
-        let usage = CommandLine.arguments.contains("--usage")
+            chats: [.init(previous_work: weekly ? 53000 : nil, project: "Garden planner", started: t-3770, work: 73000, reused: 740000, helpers: 21500, active: true, retries: 1, peak: 65000, peak_at: t-124, helper_peak: false),
+                    .init(previous_work: weekly ? 27000 : nil, project: "Summer trip", started: t-9100, work: 27000, reused: 100000, helpers: 0, active: false, retries: 0, peak: 10000, peak_at: t-8100, helper_peak: false)],
+            alerts: [], active: 1, partial: !weekly)
+        let usage = weekly || CommandLine.arguments.contains("--usage")
         if usage {
-            model.explaining = true
-            if model.provider == .codex {
+            model.openUsage(weekly ? .week : .recent)
+            if weekly {
+                model.snapshot?.weekly = .init(previous: 80000, previous_helpers: 5000, headline: "25% more tokens",
+                                               detail: "Most of the increase came from work chats handed off to helpers.")
+            } else if model.provider == .codex {
                 model.snapshot?.comparison = [.init(minutes: 10080, used: 19, reset: t+320000, at: t-1848), .init(minutes: 10080, used: 27, reset: t+320000, at: t-48)]
             }
         }
@@ -323,7 +338,7 @@ import SwiftUI
         view.layoutSubtreeIfNeeded()
         let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
         view.cacheDisplay(in: view.bounds, to: bitmap)
-        let name = away ? "away-preview" : alerts ? "alert-pair" : model.inbox ? "history" : usage ? (model.provider == .claude ? "claude-usage" : "usage") : model.feedback ? "feedback" : model.provider == .claude ? "claude" : welcome ? (missing ? "waiting" : "welcome") : model.settings ? "settings" : model.reviewing ? "review" : "menu-preview"
+        let name = weekly ? "week-preview" : away ? "away-preview" : alerts ? "alert-pair" : model.inbox ? "history" : usage ? (model.provider == .claude ? "claude-usage" : "usage") : model.feedback ? "feedback" : model.provider == .claude ? "claude" : welcome ? (missing ? "waiting" : "welcome") : model.settings ? "settings" : model.reviewing ? "review" : "menu-preview"
         let suffix = dark ? "-dark" : ""
         let path = "target/\(name)\(suffix).png"
         try bitmap.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: path))
