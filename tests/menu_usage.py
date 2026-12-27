@@ -74,3 +74,47 @@ with tempfile.TemporaryDirectory() as tmp:
     assert only_limits["partial"] and not only_limits["chats"]
     assert only_limits["windows"][0]["reading"]["used"] == 27
 print("Codex and Claude interval, helper, privacy and no-activity cases passed")
+
+# Use identical fixed boundaries for both providers. Older records should
+# contribute to the baseline without changing the current list or chat links.
+with tempfile.TemporaryDirectory() as tmp:
+    week = 7 * 86400
+    end = now - 10
+    for claude in [False, True]:
+        folder = Path(tmp) / ("projects/demo" if claude else "sessions")
+        folder.mkdir(parents=True)
+        rows = {uid: [], child: []}
+        if not claude:
+            for key in rows:
+                meta = dict(id=key)
+                if key == child:
+                    meta["parent_thread_id"] = uid
+                rows[key].append(dict(timestamp=stamp(3*week), type="session_meta", payload=meta))
+        for offset, sub in [(2*week+1, False), (2*week, True), (week+1, False),
+                            (week, True), (1, True), (1, True), (0, False)]:
+            ts = stamp(10+offset)
+            key = child if sub else uid
+            if claude:
+                rows[uid].append(dict(type="assistant", sessionId=uid, timestamp=ts, isSidechain=sub,
+                    message=dict(id=str(offset), usage=dict(input_tokens=90, output_tokens=10, cache_read_input_tokens=500))))
+            else:
+                rows[key].append(dict(timestamp=ts, type="token_usage_record",
+                    payload=dict(thread_id=key, turn_id="t", model="test", response_id=str(offset),
+                                 usage=dict(input_tokens=590, cached_input_tokens=500, output_tokens=10))))
+        for key, records in rows.items():
+            if records:
+                write(folder / (("" if claude else "rollout-")+key+".jsonl"), records)
+        def snapshot(span):
+            return json.loads(subprocess.check_output(
+                [sys.argv[1], "menu", str(end-span), str(end)] + (["--claude"] if claude else []),
+                env=dict(os.environ, CODEX_HOME=tmp, CLAUDE_CONFIG_DIR=tmp)))
+        data = snapshot(week)
+        comparison = data["weekly"]
+        assert comparison["previous"] == 200 and comparison["previous_helpers"] == 100
+        assert comparison["headline"] == "Same total"
+        chat, = data["chats"]
+        assert (chat["work"], chat["helpers"], chat["previous_work"]) == (200, 200, 200)
+        assert uid not in json.dumps(data) and child not in json.dumps(data)
+        today = snapshot(86400)
+        assert today["weekly"] is None and "previous_work" not in today["chats"][0]
+print("Weekly windows, deduplication, helper totals and privacy passed")

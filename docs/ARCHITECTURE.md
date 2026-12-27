@@ -391,3 +391,25 @@ Only the latest nonempty report survives in memory for up to a day.
 There is no session control. The Open chat action builds a fixed
 Codex URI or invokes the native Claude CLI with separate --desktop
 and --resume arguments. Provider data cannot supply a command or path.
+
+## Weekly activity comparison
+
+The private menu recognizes a range of exactly 604800 seconds as a
+rolling week. Both clients end it just after the current Unix second.
+The preceding window has the same length and ends at the selected
+start, exclusively. These are elapsed hours, independent of calendar
+weeks, daylight saving transitions and allowance resets.
+
+After response deduplication and conflict rejection, the report also
+collects the earlier week's fresh work per thread and helper subtotal.
+It folds earlier work into the same chat roots without returning old-only
+chats, titles or links. The earlier total includes those inactive chats.
+No additional scan, stored history, quota input or live watcher is needed.
+Ordinary report JSON omits the private fields.
+
+The explanatory sentence compares the absolute changes in helper work
+and remaining work. This describes observed activity, not billing or
+why the provider's limits changed. Withhold relative change when the
+earlier value is zero or no detailed response reaches the start of the
+first week. Even an older record cannot establish continuous coverage.
+The clients retain the incomplete-history notice for either window.

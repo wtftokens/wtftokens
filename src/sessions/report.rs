@@ -49,12 +49,16 @@ pub struct Thread {
     pub depth: Option<usize>,
     pub started_utc: Option<String>,
     pub tokens: Option<Tokens>,
+    #[serde(skip)]
+    pub previous_work: u64,
     pub snapshot_total: Option<u64>,
     pub partial: bool,
 }
 
 #[derive(Default, Serialize)]
 pub struct History {
+    #[serde(skip)]
+    pub previous: Option<Previous>,
     pub day_utc: Option<String>,
     pub days: BTreeMap<String, Tokens>,
     pub sessions: Vec<Thread>,
@@ -65,6 +69,16 @@ pub struct History {
     pub read_errors: usize,
     pub unidentified_files: usize,
 }
+
+// Private menu data only. Both periods use the same deduplicated responses.
+#[derive(Default)]
+pub struct Previous {
+    pub work: u64,
+    pub helpers: u64,
+    pub reaches_start: bool,
+}
+
+const WEEK: i64 = 7 * 86400;
 
 fn timestamp(ms: i64) -> Option<OffsetDateTime> {
     OffsetDateTime::from_unix_timestamp(ms.div_euclid(1000)).ok()
@@ -89,6 +103,8 @@ pub(crate) fn build<'a>(
         Period::Local(_) => None,
     };
     let mut history = History {
+        previous: matches!(&period, Period::Local(r) if r.end.checked_sub(r.start) == Some(WEEK))
+            .then(Previous::default),
         day_utc: day.map(|d| d.to_string()),
         days: BTreeMap::new(),
         sessions: Vec::new(),
@@ -125,6 +141,7 @@ pub(crate) fn build<'a>(
                     depth: s.depth,
                     started_utc: None,
                     tokens: None,
+                    previous_work: 0,
                     snapshot_total: None,
                     partial: s.partial,
                 },
@@ -177,19 +194,30 @@ pub(crate) fn build<'a>(
         let Some(date) = timestamp(s.at).map(|t| t.date()) else {
             continue;
         };
-        if let Period::Local(range) = &period
-            && !range.contains(&s.at.div_euclid(1000))
-        {
-            continue;
+        if let Period::Local(range) = &period {
+            let at = s.at.div_euclid(1000);
+            if at < range.start
+                && let Some(previous) = &mut history.previous
+            {
+                let from = range.start.saturating_sub(WEEK);
+                previous.reaches_start |= at <= from;
+                if at >= from {
+                    previous.work += s.work();
+                    row.previous_work += s.work();
+                    if row.depth.is_some_and(|d| d > 0) {
+                        previous.helpers += s.work();
+                    }
+                }
+            }
+            if !range.contains(&at) {
+                continue;
+            }
         }
         if day.is_some_and(|wanted| wanted != date) {
             continue;
         }
         if matches!(period, Period::Local(_)) {
-            activity
-                .entry(label)
-                .or_default()
-                .push((s.at, u64::from(s.input - s.cached) + u64::from(s.output)));
+            activity.entry(label).or_default().push((s.at, s.work()));
         }
         row.tokens.get_or_insert_default().add(s);
         history.days.entry(date.to_string()).or_default().add(s);

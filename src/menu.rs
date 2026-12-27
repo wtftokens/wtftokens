@@ -10,6 +10,8 @@ struct Chat {
     #[serde(skip_serializing_if = "Option::is_none")]
     destination: Option<String>,
     started: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    previous_work: Option<u64>,
     work: u64,
     reused: u64,
     helpers: u64,
@@ -18,6 +20,80 @@ struct Chat {
     peak: u64,
     peak_at: i64,
     helper_peak: bool,
+}
+
+#[derive(Serialize)]
+struct Weekly {
+    previous: u64,
+    previous_helpers: u64,
+    headline: String,
+    detail: &'static str,
+}
+
+impl Weekly {
+    fn compare(prior: wtftokens::sessions::report::Previous, current: u64, helpers: u64) -> Self {
+        let previous = prior.work;
+        let previous_helpers = prior.helpers;
+        let change = i128::from(current) - i128::from(previous);
+        let helper_change = i128::from(helpers) - i128::from(previous_helpers);
+        let direct_change = change - helper_change;
+        let (headline, detail) = if previous == 0 && current == 0 {
+            (
+                "No activity recorded".into(),
+                "No new tokens were recorded in either week.",
+            )
+        } else if previous == 0 {
+            (
+                "No earlier activity".into(),
+                "There’s no work recorded in the earlier week to compare with.",
+            )
+        } else if !prior.reaches_start {
+            (
+                "Short history".into(),
+                "Local records start partway through the earlier week. Its total may look low.",
+            )
+        } else if current == 0 {
+            (
+                "No recent activity".into(),
+                "No new tokens were recorded in the last 7 days.",
+            )
+        } else if change == 0 {
+            (
+                "Same total".into(),
+                "Both weeks recorded the same number of new tokens.",
+            )
+        } else {
+            let direction = if change > 0 { "more" } else { "fewer" };
+            let percent = 100.0 * change.abs() as f64 / previous as f64;
+            let headline = if percent < 1.0 {
+                format!("Under 1% {direction} tokens")
+            } else if percent >= 99.5 && change < 0 {
+                "Over 99% fewer tokens".into()
+            } else {
+                format!("{percent:.0}% {direction} tokens")
+            };
+            let detail = match (change > 0, helper_change.abs().cmp(&direct_change.abs())) {
+                (_, std::cmp::Ordering::Equal) => {
+                    "Chats and their helpers changed by the same amount."
+                }
+                (true, std::cmp::Ordering::Greater) => {
+                    "Most of the increase came from work chats handed off to helpers."
+                }
+                (false, std::cmp::Ordering::Greater) => {
+                    "Most of the drop came from helpers doing less work."
+                }
+                (true, _) => "Most of the increase came from work chats did themselves.",
+                (false, _) => "Most of the drop came from chats doing less work themselves.",
+            };
+            (headline, detail)
+        };
+        Self {
+            previous,
+            previous_helpers,
+            headline,
+            detail,
+        }
+    }
 }
 
 pub fn send(
@@ -52,6 +128,9 @@ pub fn send(
             started: root.started,
             ..Default::default()
         });
+        if h.previous.is_some() {
+            *chat.previous_work.get_or_insert(0) += t.previous_work;
+        }
         chat.active |= t.active;
         chat.retries += t.retries;
         if t.peak > (chat.peak, chat.peak_at) {
@@ -76,9 +155,15 @@ pub fn send(
         || h.sessions
             .iter()
             .any(|s| s.partial || s.snapshot_total.is_some());
+    let weekly = h.previous.map(|prior| {
+        let current = h.total.map_or(0, |t| t.total - t.cached_input);
+        let helpers = h.subagent_total.map_or(0, |t| t.total - t.cached_input);
+        Weekly::compare(prior, current, helpers)
+    });
     serde_json::to_writer(
         io::stdout().lock(),
         &serde_json::json!({
+            "weekly":weekly,
             "comparison":comparison,"forecast":forecast,"windows":windows,"chats":chats,"alerts":alerts,"partial":partial,
             "active":h.sessions.iter().filter(|t|t.active).count()
         }),
@@ -134,4 +219,43 @@ pub fn interval(
     comparison.map_or(since..until, |[a, b]| {
         a.at.saturating_add(1)..b.at.saturating_add(1)
     })
+}
+
+#[test]
+fn weekly_comparisons_handle_small_changes_and_missing_history() {
+    use wtftokens::sessions::report::Previous;
+    let compare = |before, after, old_helpers, helpers| {
+        Weekly::compare(
+            Previous {
+                work: before,
+                helpers: old_helpers,
+                reaches_start: true,
+            },
+            after,
+            helpers,
+        )
+    };
+    assert_eq!(compare(0, 0, 0, 0).headline, "No activity recorded");
+    assert_eq!(compare(0, 10, 0, 0).headline, "No earlier activity");
+    assert_eq!(compare(20, 0, 0, 0).headline, "No recent activity");
+    assert_eq!(compare(20, 20, 0, 4).headline, "Same total");
+    assert_eq!(compare(200, 201, 0, 0).headline, "Under 1% more tokens");
+    assert_eq!(compare(200, 1, 0, 0).headline, "Over 99% fewer tokens");
+    assert_eq!(compare(50, 10, 45, 1).headline, "80% fewer tokens");
+    assert!(compare(50, 10, 45, 1).detail.contains("helpers"));
+    assert!(compare(50, 100, 20, 0).detail.contains("chats"));
+    assert!(compare(100, 70, 0, 0).detail.contains("chats"));
+    assert!(compare(100, 150, 0, 25).detail.contains("same amount"));
+    assert_eq!(
+        Weekly::compare(
+            Previous {
+                work: 20,
+                ..Default::default()
+            },
+            100,
+            0
+        )
+        .headline,
+        "Short history"
+    );
 }
